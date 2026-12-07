@@ -397,6 +397,60 @@ const SEED = {
 const WEB = {bg:'#0D0A08',sf:'#1A1210',sf2:'#231815',bd:'rgba(201,169,110,0.15)',gold:'#C9A96E',dark:'#F0E8DA',text:'#E8DDD0',muted:'#8A7A6A',light:'#1F1610',sand:'#2A1E15',teal:'#2A7A6F',terra:'#C4622D'};
 const ADM = {bg:'#0B0B0B',sf:'#141414',sf2:'#1D1D1D',bd:'rgba(201,169,110,0.12)',gold:'#C9A96E',teal:'#2A7A6F',terra:'#C4622D',text:'#F0EBE0',muted:'#7A7570'};
 
+
+// ── Teléfono con prefijo de país (desplegable con buscador) ──
+// [ISO, nombre, prefijo] · los primeros son los más habituales para ShinyCandle
+const COUNTRIES=[['ES','España','34'],['MA','Marruecos','212'],['FR','Francia','33'],['IT','Italia','39'],['PT','Portugal','351'],['GB','Reino Unido','44'],['DE','Alemania','49'],['NL','Países Bajos','31'],['BE','Bélgica','32'],['US','Estados Unidos','1'],
+['AF','Afganistán','93'],['AL','Albania','355'],['DZ','Argelia','213'],['AD','Andorra','376'],['AO','Angola','244'],['SA','Arabia Saudí','966'],['AR','Argentina','54'],['AM','Armenia','374'],['AU','Australia','61'],['AT','Austria','43'],['AZ','Azerbaiyán','994'],['BD','Bangladés','880'],['BY','Bielorrusia','375'],['BO','Bolivia','591'],['BA','Bosnia y Herzegovina','387'],['BR','Brasil','55'],['BG','Bulgaria','359'],['CV','Cabo Verde','238'],['CM','Camerún','237'],['CA','Canadá','1'],['QA','Catar','974'],['CL','Chile','56'],['CN','China','86'],['CY','Chipre','357'],['CO','Colombia','57'],['KR','Corea del Sur','82'],['CI','Costa de Marfil','225'],['CR','Costa Rica','506'],['HR','Croacia','385'],['CU','Cuba','53'],['DK','Dinamarca','45'],['EC','Ecuador','593'],['EG','Egipto','20'],['SV','El Salvador','503'],['AE','Emiratos Árabes Unidos','971'],['SK','Eslovaquia','421'],['SI','Eslovenia','386'],['EE','Estonia','372'],['ET','Etiopía','251'],['PH','Filipinas','63'],['FI','Finlandia','358'],['GE','Georgia','995'],['GH','Ghana','233'],['GI','Gibraltar','350'],['GR','Grecia','30'],['GT','Guatemala','502'],['GN','Guinea','224'],['GQ','Guinea Ecuatorial','240'],['GM','Gambia','220'],['HT','Haití','509'],['HN','Honduras','504'],['HK','Hong Kong','852'],['HU','Hungría','36'],['IN','India','91'],['ID','Indonesia','62'],['IQ','Irak','964'],['IR','Irán','98'],['IE','Irlanda','353'],['IS','Islandia','354'],['IL','Israel','972'],['JM','Jamaica','1'],['JP','Japón','81'],['JO','Jordania','962'],['KZ','Kazajistán','7'],['KE','Kenia','254'],['KW','Kuwait','965'],['LV','Letonia','371'],['LB','Líbano','961'],['LY','Libia','218'],['LI','Liechtenstein','423'],['LT','Lituania','370'],['LU','Luxemburgo','352'],['MY','Malasia','60'],['ML','Malí','223'],['MT','Malta','356'],['MR','Mauritania','222'],['MX','México','52'],['MD','Moldavia','373'],['MC','Mónaco','377'],['ME','Montenegro','382'],['MZ','Mozambique','258'],['NP','Nepal','977'],['NI','Nicaragua','505'],['NG','Nigeria','234'],['NO','Noruega','47'],['NZ','Nueva Zelanda','64'],['OM','Omán','968'],['PK','Pakistán','92'],['PA','Panamá','507'],['PY','Paraguay','595'],['PE','Perú','51'],['PL','Polonia','48'],['PR','Puerto Rico','1'],['CZ','República Checa','420'],['DO','República Dominicana','1'],['RO','Rumanía','40'],['RU','Rusia','7'],['SN','Senegal','221'],['RS','Serbia','381'],['SG','Singapur','65'],['SY','Siria','963'],['LK','Sri Lanka','94'],['ZA','Sudáfrica','27'],['SE','Suecia','46'],['CH','Suiza','41'],['TH','Tailandia','66'],['TN','Túnez','216'],['TR','Turquía','90'],['UA','Ucrania','380'],['UZ','Uzbekistán','998'],['UY','Uruguay','598'],['VE','Venezuela','58'],['VN','Vietnam','84']];
+const flagOf=iso=>iso.replace(/./g,c=>String.fromCodePoint(127397+c.charCodeAt(0)));
+// Clave para comparar teléfonos: solo dígitos; un número español de 9 cifras sin prefijo se trata como +34
+const phoneKey=p=>{let d=String(p||'').replace(/\D/g,'');if(String(p||'').trim().startsWith('00'))d=d.replace(/^00/,'');if(d.length===9)d='34'+d;return d;};
+function splitIntl(str){ // "+34612345678" / "0034 612…" → {iso, num}
+  const t=String(str||'').trim().replace(/^00/,'+');if(!t.startsWith('+'))return null;
+  const d=t.slice(1).replace(/\D/g,'');
+  for(const L of [3,2,1]){const dial=d.slice(0,L);const c=COUNTRIES.find(x=>x[2]===dial);if(c&&d.length>L)return {iso:c[0],num:d.slice(L)};}
+  return null;
+}
+function PhoneField({value,onChange,inputStyle}){
+  const init=()=>{const sp=splitIntl(value);return sp||{iso:'ES',num:String(value||'')};};
+  const [st,setSt]=useState(init);
+  const [open,setOpen]=useState(false);
+  const [q,setQ]=useState('');
+  const box=useRef(null);const numRef=useRef(null);
+  const country=COUNTRIES.find(c=>c[0]===st.iso)||COUNTRIES[0];
+  const emit=(iso,num)=>{const c=COUNTRIES.find(x=>x[0]===iso)||COUNTRIES[0];setSt({iso,num});onChange(num.trim()?`+${c[2]} ${num.trim()}`:'');};
+  useEffect(()=>{if(!open)return;const h=e=>{if(box.current&&!box.current.contains(e.target))setOpen(false);};document.addEventListener('mousedown',h);document.addEventListener('touchstart',h);return()=>{document.removeEventListener('mousedown',h);document.removeEventListener('touchstart',h);};},[open]);
+  const qn=normTxt(q).trim();const qd=qn.replace(/\D/g,'');
+  const list=!qn?COUNTRIES:COUNTRIES.filter(c=>normTxt(c[1]).includes(qn)||c[0].toLowerCase()===qn||(qd&&c[2].startsWith(qd)));
+  const pick=c=>{setOpen(false);setQ('');emit(c[0],st.num);setTimeout(()=>numRef.current&&numRef.current.focus(),30);};
+  const onNum=e=>{
+    const v=e.target.value;
+    const sp=splitIntl(v);
+    if(sp){emit(sp.iso,sp.num);return;}               // pegó un número internacional completo
+    emit(st.iso,v.replace(/[^\d\s]/g,''));
+  };
+  return(
+    <div ref={box} style={{position:'relative',display:'flex',gap:8}}>
+      <button type="button" onClick={()=>{setOpen(o=>!o);setQ('');}} aria-label="Prefijo del país" style={{...inputStyle,width:'auto',flexShrink:0,display:'flex',alignItems:'center',gap:6,cursor:'pointer',background:'#fff',color:'#222',padding:'11px 10px'}}>
+        <span style={{fontSize:17,lineHeight:1}}>{flagOf(country[0])}</span><span style={{fontWeight:600}}>+{country[2]}</span><span style={{fontSize:9,opacity:.6}}>▼</span>
+      </button>
+      <input ref={numRef} type="tel" inputMode="tel" autoComplete="tel-national" value={st.num} onChange={onNum} placeholder="6XX XXX XXX" style={{...inputStyle,flex:1,minWidth:0}}/>
+      {open&&<div style={{position:'absolute',top:'calc(100% + 4px)',left:0,width:'min(320px,100%)',background:'#fff',color:'#222',border:'1px solid #d9cdb8',borderRadius:12,boxShadow:'0 12px 32px rgba(0,0,0,.28)',zIndex:50,overflow:'hidden'}}>
+        <div style={{padding:8,borderBottom:'1px solid #eee3d0'}}>
+          <input autoFocus value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&list[0]){e.preventDefault();pick(list[0]);}if(e.key==='Escape')setOpen(false);}} placeholder="Busca país o prefijo (ej. 212)" style={{width:'100%',boxSizing:'border-box',padding:'9px 11px',border:'1px solid #d9cdb8',borderRadius:8,fontSize:14,fontFamily:'inherit',outline:'none',background:'#fff',color:'#222'}}/>
+        </div>
+        <div style={{maxHeight:230,overflowY:'auto'}}>
+          {list.length===0&&<div style={{padding:'12px 14px',fontSize:13,color:'#888'}}>Sin resultados</div>}
+          {list.map(c=>(
+            <button type="button" key={c[0]} onClick={()=>pick(c)} style={{display:'flex',alignItems:'center',gap:10,width:'100%',padding:'9px 12px',border:'none',background:c[0]===st.iso?'#f6efe0':'transparent',cursor:'pointer',textAlign:'left',fontFamily:'inherit',fontSize:14,color:'#222'}}>
+              <span style={{fontSize:18,width:24}}>{flagOf(c[0])}</span><span style={{flex:1}}>{c[1]}</span><span style={{color:'#8a7a62',fontWeight:600}}>+{c[2]}</span>
+            </button>))}
+        </div>
+      </div>}
+    </div>
+  );
+}
+
 // ── Avisos automáticos (función 'notify' de Supabase) y WhatsApp ──
 const notifyFn=async(body)=>{try{const {data,error}=await supabase.functions.invoke('notify',{body});if(error)return {ok:false,error:String(error.message||error)};return data||{ok:false};}catch(e){return {ok:false,error:String(e.message||e)};}};
 const waPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.length===9)d='34'+d;return d;};
@@ -4484,12 +4538,13 @@ const staff=(D.staff||[]).filter(s=>{
 
   const confirm=()=>{
     if(!name.trim()||!email.trim()||!phone.trim()){alert('Completa nombre, email y teléfono.');return;}
+    if(phone.replace(/\D/g,'').length<8){alert('Revisa el teléfono: parece incompleto.');return;}
     if(!heard){alert('Cuéntanos de dónde nos conociste (un toque es suficiente).');return;}
     setSaving(true);
     // Buscar si ya existe clienta con ese email o teléfono
     const existing=(D.clients||[]).find(c=>
       (c.email?.toLowerCase()===email.trim().toLowerCase()) ||
-      (c.phone?.replace(/\s/g,'')===phone.trim().replace(/\s/g,''))
+      (phoneKey(c.phone)&&phoneKey(c.phone)===phoneKey(phone))
     );
     let clientId=existing?.id||null;
     let updatedClients=D.clients||[];
@@ -4663,7 +4718,7 @@ const staff=(D.staff||[]).filter(s=>{
             {[['NOMBRE *',name,setName,'Tu nombre y apellidos','text'],['EMAIL *',email,setEmail,'tu@email.com','email'],['TELÉFONO *',phone,setPhone,'+34 6XX XXX XXX','tel']].map(([lbl,val,fn,ph,type])=>(
               <div key={lbl} style={{marginBottom:11}}>
                 <label style={{fontSize:11,color:WEB.muted,display:'block',marginBottom:4,fontWeight:600}}>{lbl}</label>
-                <input type={type} value={val} onChange={e=>fn(e.target.value)} placeholder={ph} style={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/>
+                {type==='tel'?<PhoneField value={val} onChange={fn} inputStyle={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/>:<input type={type} value={val} onChange={e=>fn(e.target.value)} placeholder={ph} style={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/>}
               </div>
             ))}
             <div style={{marginBottom:18}}>
@@ -4747,7 +4802,7 @@ function CheckoutModal({cart,D,commit,onClose,onDone}){
           {step===1&&<div>{cart.map(item=><div key={item.id} style={{display:'flex',justifyContent:'space-between',padding:'10px 0',borderBottom:`1px solid ${WEB.bd}`}}><div><div style={{fontSize:14,fontWeight:600}}>{item.name}</div><div style={{fontSize:12,color:WEB.muted}}>x{item.qty} · {fmt(item.price)}/ud</div></div><span style={{fontSize:14,fontWeight:700,color:G}}>{fmt(item.price*item.qty)}</span></div>)}<div style={{display:'flex',justifyContent:'space-between',padding:'14px 0 0',fontSize:18,fontWeight:700}}><span>Total</span><span style={{color:G,fontFamily:"'Playfair Display',serif",fontSize:22}}>{fmt(total)}</span></div><div style={{background:WEB.light,borderRadius:12,padding:14,fontSize:12,color:WEB.muted,margin:'14px 0 16px'}}>📦 Recogida en tienda o envío en Barcelona (24-48h).</div><button onClick={()=>setStep(2)} style={{width:'100%',padding:'13px',border:'none',borderRadius:12,background:G,color:'#fff',fontSize:14,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}>Continuar →</button></div>}
           {step===2&&<div>
             <button onClick={()=>setStep(1)} style={{background:'none',border:'none',cursor:'pointer',color:WEB.muted,fontSize:13,display:'flex',alignItems:'center',gap:4,marginBottom:16,padding:0}}><ChevronLeft size={14}/>Volver</button>
-            {[['NOMBRE *',name,setName,'Tu nombre','text'],['EMAIL *',email,setEmail,'tu@email.com','email'],['TELÉFONO *',phone,setPhone,'+34 6XX XXX XXX','tel'],['DIRECCIÓN',address,setAddress,'Calle, número... Barcelona','text']].map(([lbl,val,fn,ph,type])=><div key={lbl} style={{marginBottom:11}}><label style={{fontSize:11,color:WEB.muted,display:'block',marginBottom:4,fontWeight:600}}>{lbl}</label><input type={type} value={val} onChange={e=>fn(e.target.value)} placeholder={ph} style={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/></div>)}
+            {[['NOMBRE *',name,setName,'Tu nombre','text'],['EMAIL *',email,setEmail,'tu@email.com','email'],['TELÉFONO *',phone,setPhone,'+34 6XX XXX XXX','tel'],['DIRECCIÓN',address,setAddress,'Calle, número... Barcelona','text']].map(([lbl,val,fn,ph,type])=><div key={lbl} style={{marginBottom:11}}><label style={{fontSize:11,color:WEB.muted,display:'block',marginBottom:4,fontWeight:600}}>{lbl}</label>{type==='tel'?<PhoneField value={val} onChange={fn} inputStyle={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/>:<input type={type} value={val} onChange={e=>fn(e.target.value)} placeholder={ph} style={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/>}</div>)}
             <div style={{marginBottom:16}}><label style={{fontSize:11,color:WEB.muted,display:'block',marginBottom:8,fontWeight:600}}>MÉTODO DE PAGO</label>{METS.map(m=><button key={m.id} onClick={()=>setMethod(m.id)} style={{display:'flex',alignItems:'center',gap:10,padding:'11px 14px',border:`2px solid ${method===m.id?G:WEB.bd}`,borderRadius:12,background:method===m.id?`${G}10`:WEB.sf,cursor:'pointer',fontFamily:'inherit',textAlign:'left',width:'100%',marginBottom:7}}><span style={{fontSize:18}}>{m.ico}</span><span style={{fontSize:13,fontWeight:600,color:method===m.id?G:WEB.text}}>{m.label}</span>{method===m.id&&<Check size={13} style={{color:G,marginLeft:'auto'}}/>}</button>)}</div>
             <div style={{background:WEB.light,borderRadius:10,padding:'10px 14px',display:'flex',justifyContent:'space-between',marginBottom:16}}><span style={{fontSize:14,color:WEB.muted}}>Total</span><span style={{fontSize:16,fontWeight:700,color:G,fontFamily:"'Playfair Display',serif"}}>{fmt(total)}</span></div>
             <button disabled={saving} onClick={confirm} style={{width:'100%',padding:'14px',border:'none',borderRadius:12,background:saving?'#aaa':G,color:'#fff',fontSize:15,fontWeight:700,cursor:saving?'wait':'pointer',fontFamily:'inherit'}}>{saving?'Confirmando...':'✦ Confirmar Pedido'}</button>
