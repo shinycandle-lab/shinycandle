@@ -2256,7 +2256,7 @@ function BackupPanel({D,commit}){
 }
 
 function AdminConfig({D,commit}){
-  const [form,setForm]=useState({googlePlaceId:(D.settings?.googlePlaceId)||'',googleApiKey:(D.settings?.googleApiKey)||'',googleClientId:(D.settings?.googleClientId)||'',airbnbCalendarName:(D.settings?.airbnbCalendarName)||'chorouk elkawkab',airbnbIcalUrl:(D.settings?.airbnbIcalUrl)||'',depositPaymentLink:(D.settings?.depositPaymentLink)||'',notifyConfirm:D.settings?.notifyConfirm!==false,notifyReminder:D.settings?.notifyReminder!==false});
+  const [form,setForm]=useState({googlePlaceId:(D.settings?.googlePlaceId)||'',googleApiKey:(D.settings?.googleApiKey)||'',googleClientId:(D.settings?.googleClientId)||'',airbnbCalendarName:(D.settings?.airbnbCalendarName)||'chorouk elkawkab',airbnbIcalUrl:(D.settings?.airbnbIcalUrl)||'',depositPaymentLink:(D.settings?.depositPaymentLink)||'',notifyConfirm:D.settings?.notifyConfirm!==false,notifyReminder:D.settings?.notifyReminder!==false,xmasMode:(D.settings?.xmasMode)||'auto'});
   const [saved,setSaved]=useState(false);
   const [icalMsg,setIcalMsg]=useState('');
   const [icalBusy,setIcalBusy]=useState(false);
@@ -2293,6 +2293,7 @@ function AdminConfig({D,commit}){
           <label style={{display:'flex',alignItems:'center',gap:8,fontSize:13,cursor:'pointer'}}><input type="checkbox" checked={form.notifyReminder} onChange={e=>setForm(p=>({...p,notifyReminder:e.target.checked}))}/>Enviar recordatorio 24 h antes de la cita</label>
           <div style={{fontSize:11,color:A.muted,marginTop:8}}>Se envían solos aunque el panel esté cerrado. En la agenda verás qué avisos se han enviado. El WhatsApp lo envías tú con un toque desde la agenda.</div>
         </div>
+        <AFld label="🎄 Decoración navideña de la web" ch={<select style={inp} value={form.xmasMode} onChange={e=>setForm(p=>({...p,xmasMode:e.target.value}))}><option value="auto">Automática (1 dic – 7 ene)</option><option value="on">Siempre activada</option><option value="off">Desactivada</option></select>}/>
         <AFld label="Enlace de pago para la señal (opcional)" ch={<input style={inp} value={form.depositPaymentLink} onChange={e=>setForm(p=>({...p,depositPaymentLink:e.target.value}))} placeholder="https://..."/>}/>
         <ABtn ch={saved?<><Check size={13}/>Guardado</>:<><Check size={13}/>Guardar</>} onClick={save} v={saved?'success':'primary'}/>
       </>}/>
@@ -4185,6 +4186,32 @@ function useWindowSize(){
   return w;
 }
 
+// ── Decoración navideña (auto: 1 dic – 7 ene; ajustable en Ajustes) ──
+function xmasActive(settings){
+  const m=settings?.xmasMode||'auto';
+  if(m==='on')return true;
+  if(m==='off')return false;
+  const d=new Date(),mo=d.getMonth(),day=d.getDate();
+  return mo===11||(mo===0&&day<=7);
+}
+function XmasSnow({isMobile}){
+  const reduce=typeof window!=='undefined'&&window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const flakes=React.useMemo(()=>Array.from({length:isMobile?16:34},(_,i)=>({
+    left:Math.random()*100,size:3+Math.random()*5,dur:9+Math.random()*12,delay:-Math.random()*20,drift:(Math.random()*60-30),op:0.35+Math.random()*0.45
+  })),[isMobile]);
+  if(reduce)return null;
+  return(<div aria-hidden="true" style={{position:'fixed',inset:0,pointerEvents:'none',zIndex:40,overflow:'hidden'}}>
+    <style>{`@keyframes scFall{0%{transform:translate3d(0,-5vh,0)}100%{transform:translate3d(var(--dx),105vh,0)}}`}</style>
+    {flakes.map((f,i)=><span key={i} style={{position:'absolute',top:0,left:f.left+'%',width:f.size,height:f.size,borderRadius:'50%',background:'#fff',opacity:f.op,boxShadow:'0 0 6px rgba(255,255,255,0.8)','--dx':f.drift+'px',animation:`scFall ${f.dur}s linear ${f.delay}s infinite`}}/>)}
+  </div>);
+}
+function XmasLights(){
+  const cols=['#C0392B','#C9A96E','#2E7D4F','#F4E3B1'];
+  return(<div aria-hidden="true" style={{height:16,display:'flex',justifyContent:'space-around',alignItems:'flex-start',overflow:'hidden',background:'linear-gradient(#3b1b12,#3b1b12) top/100% 2px no-repeat'}}>
+    <style>{`@keyframes scTwinkle{0%,100%{opacity:1;filter:brightness(1.25)}50%{opacity:.35;filter:brightness(.8)}}`}</style>
+    {Array.from({length:40}).map((_,i)=><span key={i} style={{display:'block',width:7,height:10,marginTop:2,borderRadius:'50% 50% 55% 55%',background:cols[i%4],boxShadow:`0 3px 8px ${cols[i%4]}`,animation:`scTwinkle ${1.6+(i%5)*0.35}s ease-in-out ${(i%7)*0.2}s infinite`}}/>)}
+  </div>);
+}
 function WebApp({D, commit, onAdminClick}) {
   const screenW = useWindowSize();
   const isMobile = screenW < 768;
@@ -4197,6 +4224,7 @@ function WebApp({D, commit, onAdminClick}) {
   const [added,setAdded] = useState(null);
   const [catFilter,setCatFilter] = useState('Todos');
   const [giftCardOpen,setGiftCardOpen] = useState(false);
+  const xmasOn=xmasActive(D?.settings);
 
   const svcActive = (D.services||[]).filter(s=>s.active!==false&&s.webVisible!==false);
   const prodActive = (D.products||[]).filter(p=>p.active!==false);
@@ -4257,8 +4285,13 @@ function WebApp({D, commit, onAdminClick}) {
 
   return (
     <div style={{minHeight:'100vh',background:WEB.bg,fontFamily:"'Nunito',sans-serif",color:WEB.text}}>
+      {xmasOn&&<XmasSnow isMobile={isMobile}/>}
+      {xmasOn&&<div style={{background:'linear-gradient(90deg,#5E1620,#7A1F2B 50%,#5E1620)',color:'#FDF6EC',textAlign:'center',padding:isMobile?'9px 12px':'10px 16px',fontSize:isMobile?12:13.5,letterSpacing:.3}}>
+        <span style={{marginRight:6}}>🎄</span>Felices Fiestas desde ShinyCandle · <button onClick={()=>setGiftCardOpen(true)} style={{background:'none',border:'none',borderBottom:`1px solid ${WEB.gold}`,color:'#F4E3B1',fontWeight:700,cursor:'pointer',fontFamily:'inherit',fontSize:'inherit',padding:0}}>Regala bienestar: tarjeta regalo →</button>
+      </div>}
       {/* NAV */}
       <nav style={{position:'sticky',top:0,zIndex:50,background:'rgba(253,250,246,0.97)',backdropFilter:'blur(14px)',borderBottom:`1px solid ${WEB.bd}`}}>
+        {xmasOn&&<XmasLights/>}
         <div style={{maxWidth:1100,margin:'0 auto',display:'flex',alignItems:'center',justifyContent:'space-between',height:isMobile?56:62,padding:isMobile?'0 16px':'0 24px'}}>
           <div onClick={()=>goTo('inicio')} style={{cursor:'pointer',letterSpacing:'0.25em',fontFamily:"'Cormorant Garamond',serif",fontWeight:300,fontSize:isMobile?17:20,background:'linear-gradient(90deg,#C9A96E,#F0D9A0,#C9A96E)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent',backgroundClip:'text',flexShrink:0}}>SHINY<span style={{fontWeight:600}}>C</span>ANDLE</div>
           {!isMobile&&<div style={{display:'flex',gap:4}}>
@@ -4304,11 +4337,13 @@ function WebApp({D, commit, onAdminClick}) {
         <div style={{background:'linear-gradient(135deg,#1A0E08,#2C1A10 50%,#1A1410)',minHeight:isMobile?'72vh':'82vh',display:'flex',alignItems:'center',justifyContent:'center',padding:isMobile?'48px 20px':'60px 24px',position:'relative',overflow:'hidden'}}>
           <div style={{position:'absolute',inset:0,backgroundImage:'radial-gradient(circle at 30% 50%,rgba(184,146,74,0.09),transparent 60%)',pointerEvents:'none'}}/>
           <div style={{textAlign:'center',maxWidth:680,position:'relative'}}>
+            {xmasOn&&<div style={{fontFamily:"'Playfair Display',serif",fontStyle:'italic',fontSize:isMobile?15:19,color:'#F4E3B1',marginBottom:isMobile?10:14}}>✦ 🎄 Feliz Navidad y próspero {(()=>{const d=new Date();return d.getMonth()===11?d.getFullYear()+1:d.getFullYear();})()} 🎄 ✦</div>}
             <div style={{fontSize:11,letterSpacing:isMobile?2:4,color:WEB.gold,textTransform:'uppercase',fontWeight:600,marginBottom:isMobile?14:20}}>Moroccan Hair Spa & Hammam · Barcelona</div>
             <h1 style={{fontFamily:"'Playfair Display',serif",fontSize:isMobile?32:54,fontWeight:700,color:'#FDF6EC',lineHeight:1.15,marginBottom:isMobile?16:24}}>El arte del<br/><em style={{color:WEB.gold}}>bienestar marroquí</em></h1>
             <p style={{fontSize:isMobile?14:17,color:'rgba(253,246,236,0.68)',lineHeight:1.8,marginBottom:isMobile?28:38,fontWeight:300}}>Rituales auténticos con ingredientes de Marruecos.<br/>Hammam, tratamientos capilares y masajes en Barcelona.</p>
             <div style={{display:'flex',gap:14,justifyContent:'center',flexWrap:'wrap'}}>
               <button onClick={()=>setNav('servicios')} style={{background:WEB.gold,color:'#fff',border:'none',borderRadius:14,padding:'14px 34px',fontSize:16,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}>Reservar ahora</button>
+              {xmasOn&&<button onClick={()=>setGiftCardOpen(true)} style={{background:'#7A1F2B',color:'#FDF6EC',border:'2px solid rgba(244,227,177,0.55)',borderRadius:14,padding:'13px 28px',fontSize:15,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}>🎁 Regalar bienestar</button>}
               <button onClick={()=>setNav('productos')} style={{background:'transparent',color:'rgba(253,246,236,0.8)',border:'2px solid rgba(253,246,236,0.28)',borderRadius:14,padding:'13px 28px',fontSize:15,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}>Tienda online</button>
             </div>
           </div>
