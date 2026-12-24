@@ -4238,6 +4238,16 @@ function WebApp({D, commit, onAdminClick}) {
     window.history.replaceState({},'',window.location.pathname);
   }
 },[D]);
+  // Enlace directo: https://…/?tarjeta-regalo (o #tarjeta-regalo) abre la compra de tarjeta regalo
+  useEffect(()=>{
+    if(!D)return;
+    const q=new URLSearchParams(window.location.search);
+    const h=(window.location.hash||'').toLowerCase();
+    if(q.has('tarjeta-regalo')||q.has('regalo')||h==='#tarjeta-regalo'||h==='#regalo'){
+      setGiftCardOpen(true);
+      window.history.replaceState({},'',window.location.pathname);
+    }
+  },[D]);
     const goTo = (page) => { setNav(page); setMenuOpen(false); };
 
   const addCart = p => { setCart(c=>{const e=c.find(i=>i.id===p.id);return e?c.map(i=>i.id===p.id?{...i,qty:i.qty+1}:i):[...c,{...p,qty:1}];}); setAdded(p.id); setTimeout(()=>setAdded(null),1400); };
