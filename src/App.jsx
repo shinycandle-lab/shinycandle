@@ -2678,6 +2678,12 @@ function AdminInformes({D}){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Cuadro_Mando_Asrar_S${isoW}_${isoY}.xlsx`;a.click();URL.revokeObjectURL(a.href);
   };
 
+  // De dónde nos conoció cada clienta: dato de la ficha o, si falta, el de su cita más antigua que lo tenga
+  const heardOf=c=>{
+    if(c.heardFrom)return heardLabel(c.heardFrom,c.heardFromOther)||'';
+    const ap=(D.appointments||[]).filter(x=>x.heardFrom&&(x.clientId===c.id||(c.email&&x.email&&x.email.toLowerCase()===c.email.toLowerCase()))).sort((x,y)=>(x.createdAt||x.date||'').localeCompare(y.createdAt||y.date||''))[0];
+    return ap?heardLabel(ap.heardFrom,ap.heardFromOther):'';
+  };
   const exportCSV=()=>{
     let rows=[];
     const biz='ShinyCandle';
@@ -2700,7 +2706,9 @@ function AdminInformes({D}){
     } else if(type==='empleadas'){
       rows=[['Empleada','Rol','Citas período','Completadas','Facturado (€)','Comisión (€)'],...(D.staff||[]).map(s=>{const sa=appts.filter(a=>a.staffId===s.id&&a.status!=='cancelled');const comp=sa.filter(a=>a.status==='completed');const rev=comp.reduce((sum,a)=>sum+a.price,0);return[s.name,s.role,sa.length,comp.length,rev.toFixed(2),(rev*(s.commission||10)/100).toFixed(2)];})];
     } else if(type==='clientes'){
-      rows=[['Nombre','Email','Teléfono','Visitas totales','Total gastado (€)','Última visita','Notas'],...[...(D.clients||[])].sort((a,b)=>(b.totalSpent||0)-(a.totalSpent||0)).map(c=>[c.name,c.email||'',c.phone||'',c.visits||0,(c.totalSpent||0).toFixed(2),c.lastVisit||'',c.notes||''])];
+      const cl=[...(D.clients||[])].sort((a,b)=>(b.totalSpent||0)-(a.totalSpent||0));
+      const byH={};cl.forEach(c=>{const h=heardOf(c)||'Sin dato';byH[h]=(byH[h]||0)+1;});
+      rows=[['Nombre','Email','Teléfono','Nos conoció por','Visitas totales','Total gastado (€)','Última visita','Notas'],...cl.map(c=>[c.name,c.email||'',c.phone||'',heardOf(c)||'Sin dato',c.visits||0,(c.totalSpent||0).toFixed(2),c.lastVisit||'',c.notes||'']),[],['¿DE DÓNDE NOS CONOCEN?','Clientas'],...Object.entries(byH).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,v])];
     } else if(type==='stock'){
       rows=[['Artículo','Categoría','Cantidad','Unidad','Mínimo','Coste/ud (€)','Valor total (€)','Estado'],...(D.inventory||[]).map(i=>[i.name,i.category,i.quantity,i.unit,i.minQuantity,i.cost.toFixed(2),(i.quantity*i.cost).toFixed(2),i.quantity<=i.minQuantity?'BAJO':'OK'])];
     }
@@ -2735,7 +2743,8 @@ function AdminInformes({D}){
       body=`<table><tr><th>Empleada</th><th>Rol</th><th>Citas</th><th>Completadas</th><th>Facturado</th><th>Comisión</th></tr>${(D.staff||[]).map(s=>{const sa=appts.filter(a=>a.staffId===s.id&&a.status!=='cancelled');const comp=sa.filter(a=>a.status==='completed');const rev=comp.reduce((sum,a)=>sum+a.price,0);return`<tr><td>${s.name}</td><td>${s.role}</td><td>${sa.length}</td><td>${comp.length}</td><td>${fmt(rev)}</td><td>${fmt(rev*(s.commission||10)/100)}</td></tr>`;}).join('')}</table>`;
     } else if(type==='clientes'){
       body=`<div class="kpis"><div class="kpi"><div class="kpi-label">Total clientas</div><div class="kpi-val">${(D.clients||[]).length}</div></div><div class="kpi"><div class="kpi-label">Gasto medio</div><div class="kpi-val">${fmt((D.clients||[]).reduce((s,c)=>s+(c.totalSpent||0),0)/Math.max((D.clients||[]).length,1))}</div></div></div>
-      <table><tr><th>Nombre</th><th>Email</th><th>Teléfono</th><th>Visitas</th><th>Total gastado</th><th>Última visita</th></tr>${[...(D.clients||[])].sort((a,b)=>(b.totalSpent||0)-(a.totalSpent||0)).map(c=>`<tr><td>${c.name}</td><td>${c.email||''}</td><td>${c.phone||''}</td><td>${c.visits||0}</td><td>${fmt(c.totalSpent||0)}</td><td>${c.lastVisit||'—'}</td></tr>`).join('')}</table>`;
+      <h2>¿De dónde nos conocen?</h2><table><tr><th>Canal</th><th>Clientas</th></tr>${(()=>{const byH={};(D.clients||[]).forEach(c=>{const h=heardOf(c)||'Sin dato';byH[h]=(byH[h]||0)+1;});return Object.entries(byH).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('');})()}</table>
+      <h2>Detalle de clientas</h2><table><tr><th>Nombre</th><th>Email</th><th>Teléfono</th><th>Nos conoció por</th><th>Visitas</th><th>Total gastado</th><th>Última visita</th></tr>${[...(D.clients||[])].sort((a,b)=>(b.totalSpent||0)-(a.totalSpent||0)).map(c=>`<tr><td>${c.name}</td><td>${c.email||''}</td><td>${c.phone||''}</td><td>${heardOf(c)||'—'}</td><td>${c.visits||0}</td><td>${fmt(c.totalSpent||0)}</td><td>${c.lastVisit||'—'}</td></tr>`).join('')}</table>`;
     } else if(type==='stock'){
       body=`<div class="kpis"><div class="kpi"><div class="kpi-label">Ítems</div><div class="kpi-val">${(D.inventory||[]).length}</div></div><div class="kpi"><div class="kpi-label">Stock bajo</div><div class="kpi-val" style="color:#C4622D">${(D.inventory||[]).filter(i=>i.quantity<=i.minQuantity).length}</div></div><div class="kpi"><div class="kpi-label">Valor total</div><div class="kpi-val">${fmt((D.inventory||[]).reduce((s,i)=>s+(i.quantity*i.cost),0))}</div></div></div>
       <table><tr><th>Artículo</th><th>Categoría</th><th>Cantidad</th><th>Mínimo</th><th>Valor</th><th>Estado</th></tr>${(D.inventory||[]).map(i=>`<tr><td>${i.name}</td><td>${i.category}</td><td>${i.quantity} ${i.unit}</td><td>${i.minQuantity}</td><td>${fmt(i.quantity*i.cost)}</td><td style="color:${i.quantity<=i.minQuantity?'#C4622D':'#2A7A6F'}">${i.quantity<=i.minQuantity?'⚠ BAJO':'✓ OK'}</td></tr>`).join('')}</table>`;
