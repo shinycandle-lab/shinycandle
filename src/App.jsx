@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import React, { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import { LayoutDashboard, Calendar, Users, Sparkles, Package, Archive, Truck, DollarSign, UserCheck, Plus, Edit2, Trash2, Check, X, Search, AlertTriangle, TrendingUp, Star, ChevronLeft, ChevronRight, CreditCard, Banknote, Smartphone, ArrowLeftRight, ShoppingBag, Minus, LogOut, Lock, FileText, BarChart2, Clock, Paperclip, Ban , Target, Flag, Award, GitBranch, Activity, Zap } from "lucide-react";
-import {availableSlots,planParty,partyMax,buildSessions,dayOccupancy,resCap,minToTime} from './booking.js';
+import {availableSlots,planParty,partyMax,buildSessions,dayOccupancy,resCap,minToTime,MAX_WAVES} from './booking.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // STORAGE — una sola clave, un solo objeto
@@ -1460,6 +1460,7 @@ function SvcF({item,D,save}){
       {(f.variants||[]).map(vr=>(<div key={vr.id} style={{display:'flex',gap:8,alignItems:'center',marginBottom:8}}><input value={vr.name} onChange={e=>updVariant(vr.id,'name',e.target.value)} placeholder="Ej. Cabello corto, liso..." style={{...inp,flex:2}}/><div style={{display:'flex',alignItems:'center',gap:4,flex:1}}><input type="number" value={vr.price} onChange={e=>updVariant(vr.id,'price',e.target.value)} style={{...inp,textAlign:'right'}} min="0"/><span style={{fontSize:12,color:A.muted,flexShrink:0}}>€</span></div><button onClick={()=>delVariant(vr.id)} style={{background:'none',border:`1px solid ${A.terra}44`,borderRadius:7,padding:'6px 8px',cursor:'pointer',color:A.terra,display:'flex',alignItems:'center'}}><X size={12}/></button></div>))}
       <button onClick={addVariant} style={{width:'100%',padding:'8px',border:`2px dashed ${A.gold}44`,borderRadius:9,background:`${A.gold}08`,color:A.gold,fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center',gap:6}}><Plus size={12}/> Añadir variante</button>
     </div>
+    <AFld label="👥 Personas que una terapeuta atiende a la vez (grupos)" ch={<div><input style={inp} type="number" min="1" max="10" value={f.perStaff||1} onChange={e=>setF(p=>({...p,perStaff:Math.max(1,Math.min(10,parseInt(e.target.value)||1))}))}/><div style={{fontSize:11,color:A.muted,marginTop:4,lineHeight:1.5}}>Cada persona recibe el servicio completo. Si no hay terapeutas libres suficientes a la vez, la web reserva turnos seguidos. Pon 1 si cada persona necesita su terapeuta.</div></div>}/>
     <AFld label="🛏 Recursos permitidos" ch={<div><div style={{fontSize:11,color:A.muted,marginBottom:8}}>Qué recursos puede usar este servicio.</div>{resources.length===0&&<div style={{fontSize:12,color:A.muted}}>No hay recursos. Añádelos en la pestaña Recursos.</div>}<div style={{display:'flex',flexWrap:'wrap',gap:8}}>{resources.filter(r=>r.active).map(r=>{const sel=(f.allowedResources||[]).includes(r.id);return(<button key={r.id} onClick={()=>toggleRes(r.id)} style={{padding:'7px 13px',border:`2px solid ${sel?r.color||A.gold:A.bd}`,borderRadius:20,background:sel?`${r.color||A.gold}18`:'transparent',color:sel?r.color||A.gold:A.muted,fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',gap:6}}>{sel&&<Check size={11}/>}{r.name}</button>);})}</div>{(f.allowedResources||[]).length===0&&resources.length>0&&<div style={{fontSize:11,color:A.terra,marginTop:6}}>⚠️ Sin recursos asignados</div>}</div>}/>
     <div style={{marginBottom:16,background:f.webVisible!==false?`${A.teal}10`:`${A.gold}10`,border:`1px solid ${f.webVisible!==false?A.teal:A.gold}33`,borderRadius:10,padding:'12px 14px'}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}>
@@ -1803,6 +1804,7 @@ function ResourceF({item,D,save}){
     <AFld label="Nombre" ch={<input style={inp} value={f.name} onChange={F('name')} placeholder="Ej. Cabina VIP"/>}/>
     <AFld label="Tipo" ch={<select style={inp} value={f.type} onChange={F('type')}>{[['cabina','Cabina'],['silla','Silla'],['zona','Zona'],['otro','Otro']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>}/>
     <AFld label="Descripción" ch={<input style={inp} value={f.description} onChange={F('description')} placeholder="Uso o características"/>}/>
+    <AFld label="🧹 Minutos de limpieza tras cada uso" ch={<div><input style={inp} type="number" min="0" max="120" step="5" value={f.cleanMin||0} onChange={e=>setF(p=>({...p,cleanMin:Math.max(0,Math.min(120,parseInt(e.target.value)||0))}))}/><div style={{fontSize:11,color:A.muted,marginTop:4,lineHeight:1.5}}>La web deja este margen libre después de cada reserva en este espacio.</div></div>}/>
     <AFld label="👥 Personas que caben a la vez (pareja / grupo)" ch={<div><input style={inp} type="number" min="1" max="12" value={f.capacity||1} onChange={e=>setF(p=>({...p,capacity:Math.max(1,Math.min(12,parseInt(e.target.value)||1))}))}/><div style={{fontSize:11,color:A.muted,marginTop:4,lineHeight:1.5}}>Una reserva ocupa el espacio entero: dos desconocidos nunca coinciden. Pon 1 si solo puede entrar una persona; 2 o más si una pareja o grupo puede compartirlo (ej. hammam).</div></div>}/>
     <AFld label="Color identificador" ch={<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{COLORS.map(c=><button key={c} onClick={()=>setF(p=>({...p,color:c}))} style={{width:28,height:28,borderRadius:'50%',background:c,border:`3px solid ${f.color===c?A.text:'transparent'}`,cursor:'pointer'}}/> )}</div>}/>
     <ABtn ch={<><Check size={13}/>Guardar</>} onClick={s} sx={{width:'100%',justifyContent:'center'}}/>
@@ -4578,7 +4580,7 @@ const staff=(D.staff||[]).filter(s=>{
   }):staff;
   // si cambia el día y la terapeuta elegida no trabaja ese día, vuelve a "Sin preferencia"
   const effStaffId=staffId&&staffForDate.some(s=>s.id===+staffId)?staffId:'';
-  const slotsFor=sid=>freeSlots(date,sid,totalDur,D.appointments||[],D.blocks||[],D.staff||[]);
+  const slotsFor=(sid,dur=totalDur)=>freeSlots(date,sid,dur,D.appointments||[],D.blocks||[],D.staff||[]);
   // Personas que pueden venir juntas a estos servicios (según espacios y terapeutas)
   const svcItems=selSvcs.map(sv=>({svc:sv,duration:sv.duration}));
   const pMax=selSvcs.length?partyMax(svcItems,D.resources||[],Math.max(1,staff.length),8):1;
@@ -4587,14 +4589,22 @@ const staff=(D.staff||[]).filter(s=>{
   const depositAmount=Math.round(totalAll*50)/100; // 50% del importe
   const prefStaff=P===1?effStaffId:'';
   // Horas libres de cada terapeuta (turno, bloqueos y citas) → luego se cruzan con los espacios libres
-  const calcStaffSlots=()=>{
+  // w = nº de turnos seguidos (un grupo grande puede necesitar 2 si no hay terapeutas libres a la vez)
+  const calcStaffSlots=(w=1)=>{
     const m={};
-    if(!(D.staff||[]).some(x=>x.active)){m[0]=new Set(slotsFor(''));return m;}
-    (prefStaff?staff.filter(x=>x.id===+prefStaff):staffForDate).forEach(st=>{m[st.id]=new Set(slotsFor(st.id));});
+    if(!(D.staff||[]).some(x=>x.active)){m[0]=new Set(slotsFor('',totalDur*w));return m;}
+    (prefStaff?staff.filter(x=>x.id===+prefStaff):staffForDate).forEach(st=>{m[st.id]=new Set(slotsFor(st.id,totalDur*w));});
     return m;
   };
+  const planAt=tm=>{
+    if(!date||!tm||!selSvcs.length)return null;
+    const [h,m]=tm.split(':').map(Number);
+    const byW={};
+    for(let w=1;w<=MAX_WAVES;w++){const mp=calcStaffSlots(w);byW[w]=Object.keys(mp).map(Number).filter(id=>mp[id].has(tm));}
+    return planParty({start:h*60+m,P,items:svcItems,resources:D.resources||[],occ:dayOccupancy(date,D.appointments||[],D.services||[],D.resources||[]),staffIdsByWave:byW,preferredStaffId:prefStaff});
+  };
   // "Sin preferencia": hay hueco si CUALQUIER terapeuta que trabaja ese día y hace esos servicios está libre
-  const slots=!date||!selSvcs.length?[]:availableSlots({date,P,items:svcItems,resources:D.resources||[],services:D.services||[],appointments:D.appointments||[],staffSlots:calcStaffSlots(),slotList:ALL_SLOTS,preferredStaffId:prefStaff});
+  const slots=!date||!selSvcs.length?[]:availableSlots({date,P,items:svcItems,resources:D.resources||[],services:D.services||[],appointments:D.appointments||[],staffSlotsFor:calcStaffSlots,slotList:ALL_SLOTS,preferredStaffId:prefStaff});
   const chosenStaff=P===1?staff.find(s=>s.id===+effStaffId):null;
   const isSun=isSundayDate(date);
 
@@ -4614,10 +4624,7 @@ const staff=(D.staff||[]).filter(s=>{
     if(!heard){alert('Cuéntanos de dónde nos conociste (un toque es suficiente).');return;}
     setSaving(true);
     // Volvemos a calcular con los datos más recientes: terapeuta + espacio libres justo ahora
-    const [th,tm]=time.split(':').map(Number);
-    const sMap=calcStaffSlots();
-    const staffIds=Object.keys(sMap).map(Number).filter(id=>sMap[id].has(time));
-    const plan=planParty({start:th*60+tm,P,items:svcItems,resources:D.resources||[],occ:dayOccupancy(date,D.appointments||[],D.services||[],D.resources||[]),staffIds,preferredStaffId:prefStaff});
+    const plan=planAt(time);
     const busyMsg='Lo sentimos, ese horario se acaba de ocupar. Elige otra hora, por favor.';
     if(!plan){alert(busyMsg);setSaving(false);setTime('');setStep(3);reload&&reload();return;}
     const servicesArr=selSvcs.map(sv=>({id:sv.id,name:sv.name,duration:sv.duration,price:getEffectivePrice(sv)}));
@@ -4625,7 +4632,7 @@ const staff=(D.staff||[]).filter(s=>{
     const sessions=buildSessions({plan,base:{unitPrice:totalPrice,servicesArr,common:{
       serviceId:selSvcs[0]?.id||null,
       serviceName:selSvcs.map(sv=>sv.name).join(' + '),
-      date,time,duration:totalDur,status:'pending',
+      date,duration:totalDur,status:'pending',
       notes:[groupNote,notes.trim()].filter(Boolean).join(' '),
       depositRequired:isSun,depositMethod:isSun?depMethod:'',deposito:false,
       email:email.trim(),phone:phone.trim(),
@@ -4769,7 +4776,7 @@ const staff=(D.staff||[]).filter(s=>{
           {/* STEP 3 — Hora + Terapeuta */}
           {step===3&&<div>
             <button onClick={()=>setStep(2)} style={{background:'none',border:'none',cursor:'pointer',color:WEB.muted,fontSize:13,display:'flex',alignItems:'center',gap:4,marginBottom:14,padding:0}}><ChevronLeft size={14}/>{new Date(date+'T12:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}</button>
-            {P>1&&<div style={{marginBottom:16,padding:'10px 13px',background:`${G}10`,border:`1px solid ${G}30`,borderRadius:10,fontSize:12,color:WEB.text,lineHeight:1.6}}>👥 Reserva para <strong>{P} personas</strong>: os asignamos terapeuta y espacio a la misma hora.</div>}
+            {P>1&&<div style={{marginBottom:16,padding:'10px 13px',background:`${G}10`,border:`1px solid ${G}30`,borderRadius:10,fontSize:12,color:WEB.text,lineHeight:1.6}}>👥 Reserva para <strong>{P} personas</strong>: os asignamos terapeuta y espacio a la misma hora. Si no hay terapeutas libres a la vez, el servicio se hace en turnos seguidos (lo verás antes de confirmar).</div>}
             {P===1&&<div style={{fontSize:13,fontWeight:600,color:WEB.text,marginBottom:8}}>Terapeuta (opcional)</div>}
             {P===1&&<div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:18}}>
               <button onClick={()=>{setStaffId('');setTime('');}} style={{padding:'7px 13px',border:`2px solid ${!effStaffId?G:WEB.bd}`,borderRadius:20,background:!effStaffId?`${G}15`:WEB.sf,color:!effStaffId?G:WEB.muted,fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}>Sin preferencia</button>
@@ -4786,6 +4793,7 @@ const staff=(D.staff||[]).filter(s=>{
           {/* STEP 4 — Datos personales */}
           {step===4&&<div>
             <button onClick={()=>setStep(3)} style={{background:'none',border:'none',cursor:'pointer',color:WEB.muted,fontSize:13,display:'flex',alignItems:'center',gap:4,marginBottom:14,padding:0}}><ChevronLeft size={14}/>{new Date(date+'T12:00').toLocaleDateString('es-ES',{day:'numeric',month:'long'})} · {time}</button>
+            {(()=>{const pl=P>1?planAt(time):null;return pl&&pl.waves>1?<div style={{marginBottom:12,padding:'10px 13px',background:`${G}10`,border:`1px solid ${G}30`,borderRadius:10,fontSize:12,color:WEB.text,lineHeight:1.6}}>⏱ Para {P} personas a esta hora, el servicio se hace en <strong>{pl.waves} turnos seguidos</strong> ({totalDur} min cada uno): terminaréis sobre las <strong>{minToTime(Math.max(...pl.sessions.map(se=>se.start))+totalDur)}</strong>.</div>:null;})()}
             <div style={{background:WEB.light,borderRadius:12,padding:'12px 16px',marginBottom:18}}>
               {selSvcs.map(sv=><div key={sv.id} style={{display:'flex',justifyContent:'space-between',fontSize:12,color:WEB.muted,marginBottom:3}}><span>{sv.name}</span><span>{fmt(sv.price)}</span></div>)}
               <div style={{display:'flex',justifyContent:'space-between',fontSize:14,fontWeight:700,color:G,borderTop:`1px solid ${G}25`,paddingTop:7,marginTop:6}}>

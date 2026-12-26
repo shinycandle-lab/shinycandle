@@ -9,6 +9,12 @@ const ov = (a, b, c, d) => a < d && b > c; // [a,b) se solapa con [c,d)
 // Personas que caben a la vez en un recurso (por defecto 1)
 export const resCap = r => Math.max(1, Math.floor(+r?.capacity || 1));
 
+export const MAX_WAVES = 2; // un grupo grande puede hacerse en hasta 2 turnos seguidos
+// Personas que una terapeuta puede atender a la vez en un servicio (por defecto 1)
+export const perStaffOf = svc => Math.max(1, Math.floor(+svc?.perStaff || 1));
+// Minutos de limpieza/preparación que necesita un recurso tras cada uso (por defecto 0)
+export const cleanOf = (rid, resources) => Math.max(0, Math.floor(+((resources || []).find(r => r.id === rid)?.cleanMin) || 0));
+
 // Recursos que puede usar un servicio. null = el servicio no necesita recurso
 // (o su configuración apunta a recursos que ya no existen: no bloqueamos la reserva).
 export function eligibleResources(svc, resources) {
@@ -23,14 +29,14 @@ export function eligibleResources(svc, resources) {
 export function apptSegs(a, services, resources) {
   if (Array.isArray(a.segs) && a.segs.length) return a.segs.map(s => ({ rid: s.rid, s: s.s, e: s.e }));
   const start = toMin(a.time), dur = a.duration || 60;
-  if (a.resourceId) return [{ rid: a.resourceId, s: start, e: start + dur }];
+  if (a.resourceId) return [{ rid: a.resourceId, s: start, e: start + dur + cleanOf(a.resourceId, resources) }];
   const list = (a.services && a.services.length) ? a.services : [{ id: a.serviceId, duration: dur }];
   let off = start; const out = [];
   for (const it of list) {
     const sv = (services || []).find(x => x.id === +it.id);
     const d = it.duration || sv?.duration || 60;
     const el = sv ? eligibleResources(sv, resources) : null;
-    if (el) out.push({ rid: null, opts: el.map(r => r.id), s: off, e: off + d });
+    if (el) out.push({ rid: null, opts: el.map(r => r.id), s: off, e: off + d + Math.max(...el.map(r => cleanOf(r.id, resources))) });
     off += d;
   }
   return out;
@@ -71,78 +77,96 @@ function allocate(groups, freeRes) {
 }
 
 // Plan para P personas empezando a las `start` (minutos).
-// items = [{svc, duration}] en orden. staffIds = terapeutas libres en todo el tramo.
-// Devuelve { sessions:[{people, staffId, segs:[{rid,rname,s,e}]}] } o null si no se puede.
-export function planParty({ start, P, items, resources, occ, staffIds, preferredStaffId }) {
-  let ids = [...staffIds];
-  if (preferredStaffId != null && preferredStaffId !== '') {
-    const pid = +preferredStaffId;
-    if (!ids.includes(pid)) return null;
-    ids = [pid];
-  }
-  const maxN = Math.min(P, ids.length);
-  for (let N = 1; N <= maxN; N++) {
-    const groups = groupSizes(P, N);
-    let off = start, ok = true; const per = [];
-    for (const it of items) {
-      const s = off, e = off + it.duration; off = e;
-      const el = eligibleResources(it.svc, resources);
-      if (!el) { per.push({ s, e, res: null }); continue; }
-      const free = el.filter(r => !occ.some(g => g.rid === r.id && ov(s, e, g.s, g.e)));
-      const al = allocate(groups, free);
-      if (!al) { ok = false; break; }
-      per.push({ s, e, res: al });
+// items = [{svc, duration}] en orden. staffIdsByWave = { 1:[ids libres para 1 turno], 2:[ids libres para 2 turnos seguidos] }.
+// Cada persona recibe el servicio completo; una terapeuta atiende a la vez como máximo `perStaff` personas.
+// Si no hay terapeutas suficientes a la vez, el grupo se hace en turnos seguidos (el espacio sigue ocupado).
+// Devuelve { waves, sessions:[{people, staffId, start, segs:[{rid,rname,s,e}]}] } o null.
+export function planParty({ start, P, items, resources, occ, staffIdsByWave, preferredStaffId }) {
+  const total = items.reduce((t, i) => t + i.duration, 0);
+  const c = Math.min(...items.map(i => perStaffOf(i.svc)));
+  for (let w = 1; w <= MAX_WAVES; w++) {
+    let ids = [...((staffIdsByWave && staffIdsByWave[w]) || [])];
+    if (preferredStaffId != null && preferredStaffId !== '') {
+      const pid = +preferredStaffId;
+      if (!ids.includes(pid)) continue;
+      ids = [pid];
     }
-    if (!ok) continue;
-    return {
-      sessions: groups.map((g, k) => ({
-        people: g,
-        staffId: ids[k],
-        segs: per.filter(p => p.res).map(p => ({ rid: p.res[k].id, rname: p.res[k].name, s: p.s, e: p.e })),
-      })),
-    };
+    if (!ids.length) continue;
+    const sizes = Array.from({ length: w }, (_, i) => Math.floor(P / w) + (i < P % w ? 1 : 0));
+    if (sizes.some(x => x === 0)) continue;
+    for (let r = 1; r <= sizes[0]; r++) {
+      let ok = true; const waves = [];
+      for (let i = 0; i < w && ok; i++) {
+        const groups = groupSizes(sizes[i], Math.min(r, sizes[i]));
+        if (groups.reduce((t, g) => t + Math.ceil(g / c), 0) > ids.length) { ok = false; break; }
+        let off = start + i * total; const per = [];
+        for (const it of items) {
+          const s = off, e = off + it.duration; off = e;
+          const el = eligibleResources(it.svc, resources);
+          if (!el) { per.push({ s, e, res: null }); continue; }
+          const free = el.filter(rr => !occ.some(g => g.rid === rr.id && ov(s, e + cleanOf(rr.id, resources), g.s, g.e)));
+          const al = allocate(groups, free);
+          if (!al) { ok = false; break; }
+          per.push({ s, e, res: al });
+        }
+        if (!ok) break;
+        waves.push({ groups, per });
+      }
+      if (!ok) continue;
+      const sessions = [];
+      waves.forEach((wv, i) => {
+        let k = 0;
+        wv.groups.forEach((g, j) => {
+          const t = Math.ceil(g / c);
+          groupSizes(g, t).forEach(pp => {
+            sessions.push({
+              people: pp, staffId: ids[k++], start: start + i * total,
+              segs: wv.per.filter(x => x.res).map(x => ({ rid: x.res[j].id, rname: x.res[j].name, s: x.s, e: x.e + cleanOf(x.res[j].id, resources) })),
+            });
+          });
+        });
+      });
+      return { waves: w, sessions };
+    }
   }
   return null;
 }
 
-// Máximo de personas que se pueden reservar a la vez para esos servicios
+// Máximo de personas que se pueden reservar juntas para esos servicios
 export function partyMax(items, resources, staffCount, limit = 8) {
-  let best = 1;
-  for (let P = 2; P <= limit; P++) {
-    let feasible = false;
-    for (let N = 1; N <= Math.min(P, Math.max(1, staffCount)); N++) {
-      const groups = groupSizes(P, N);
-      if (items.every(it => { const el = eligibleResources(it.svc, resources); return !el || allocate(groups, el); })) { feasible = true; break; }
-    }
-    if (!feasible) break;
-    best = P;
-  }
-  return best;
+  const c = Math.min(...items.map(i => perStaffOf(i.svc)));
+  const rooms = Math.min(...items.map(it => { const el = eligibleResources(it.svc, resources); return el ? el.reduce((t, r) => t + resCap(r), 0) : Infinity; }));
+  const perWave = Math.min(Math.max(1, staffCount) * c, rooms, limit);
+  return Math.max(1, Math.min(limit, perWave * MAX_WAVES));
 }
 
-// Horas disponibles. staffSlots = { [staffId]: Set('10:00',…) } (horas en que cada terapeuta está libre).
-export function availableSlots({ date, P, items, resources, services, appointments, staffSlots, slotList, preferredStaffId }) {
+// Horas disponibles. staffSlotsFor(w) = { [staffId]: Set('10:00',…) } con las horas en que cada
+// terapeuta está libre durante w turnos seguidos.
+export function availableSlots({ date, P, items, resources, services, appointments, staffSlotsFor, slotList, preferredStaffId }) {
   const occ = dayOccupancy(date, appointments, services, resources);
+  const maps = {};
+  for (let w = 1; w <= MAX_WAVES; w++) if (w === 1 || P > 1) maps[w] = staffSlotsFor(w);
   const out = [];
   for (const sl of slotList) {
-    const staffIds = Object.keys(staffSlots).map(Number).filter(id => staffSlots[id].has(sl));
-    if (!staffIds.length) continue;
-    if (planParty({ start: toMin(sl), P, items, resources, occ, staffIds, preferredStaffId })) out.push(sl);
+    const staffIdsByWave = {};
+    for (const w of Object.keys(maps)) staffIdsByWave[w] = Object.keys(maps[w]).map(Number).filter(id => maps[w][id].has(sl));
+    if (!Object.values(staffIdsByWave).some(a => a.length)) continue;
+    if (planParty({ start: toMin(sl), P, items, resources, occ, staffIdsByWave, preferredStaffId })) out.push(sl);
   }
   return out;
 }
 
-// Construye las citas (una por sesión) listas para guardar
+// Construye las citas (una por terapeuta y turno) listas para guardar
 export function buildSessions({ plan, base }) {
   const gid = plan.sessions.length > 1 ? 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) : undefined;
   return plan.sessions.map(se => {
-    const unit = base.unitPrice;
     const names = [...new Set(se.segs.map(g => g.rname).filter(Boolean))];
     return {
       ...base.common,
+      time: minToTime(se.start),
       staffId: se.staffId,
       people: se.people,
-      price: Math.round(unit * se.people * 100) / 100,
+      price: Math.round(base.unitPrice * se.people * 100) / 100,
       services: base.servicesArr.map(s => ({ ...s, price: Math.round(s.price * se.people * 100) / 100, people: se.people })),
       segs: se.segs.map(g => ({ rid: g.rid, rname: g.rname, s: g.s, e: g.e })),
       resourceId: se.segs[0]?.rid ?? null,
