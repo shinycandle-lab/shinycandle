@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import React, { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import { LayoutDashboard, Calendar, Users, Sparkles, Package, Archive, Truck, DollarSign, UserCheck, Plus, Edit2, Trash2, Check, X, Search, AlertTriangle, TrendingUp, Star, ChevronLeft, ChevronRight, CreditCard, Banknote, Smartphone, ArrowLeftRight, ShoppingBag, Minus, LogOut, Lock, FileText, BarChart2, Clock, Paperclip, Ban , Target, Flag, Award, GitBranch, Activity, Zap } from "lucide-react";
+import {availableSlots,planParty,partyMax,buildSessions,dayOccupancy,resCap,minToTime} from './booking.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // STORAGE — una sola clave, un solo objeto
@@ -1272,7 +1273,7 @@ function AdminAgenda({D,commit,setModal,ask}){
       {view==='dia'&&(appts.length===0?<ABox ch={<div style={{textAlign:'center',padding:'50px 0',color:A.muted}}>No hay citas este día</div>}/>:
       appts.map(a=><ABox key={a.id} sx={{display:'flex',alignItems:'center',gap:14,flexWrap:'wrap',borderLeft:`3px solid ${SC[a.status]||A.bd}`,paddingLeft:16,marginBottom:10}} ch={<>
         <div style={{textAlign:'center',minWidth:50}}><div style={{fontFamily:"'Playfair Display',serif",fontSize:17,color:A.gold,fontWeight:700}}>{a.time}</div><div style={{fontSize:10,color:A.muted}}>{a.duration}min</div></div>
-        <div style={{flex:1,minWidth:120}}><div style={{fontWeight:600,fontSize:14}}>{a.clientName}</div><div style={{fontSize:12,color:A.muted,marginTop:2}}>{a.serviceName}</div>{a.notes&&<div style={{fontSize:11,color:A.gold,marginTop:2,fontStyle:'italic'}}>📝 {a.notes}</div>}<div style={{fontSize:11,color:A.muted,marginTop:2}}>👤 {a.staffName}{a.source==='web'&&<span style={{color:'#9B7FD4',marginLeft:6}}>🌐 web · {a.email}</span>}{a.heardFrom&&<span style={{color:A.muted,marginLeft:6}}>📣 {heardLabel(a.heardFrom,a.heardFromOther)}</span>}{a.source==='airbnb'&&<span style={{background:'rgba(255,90,31,0.12)',color:'#FF5A1F',marginLeft:6,fontSize:10,padding:'1px 6px',borderRadius:10,fontWeight:700}}>🏠 Airbnb</span>}</div>
+        <div style={{flex:1,minWidth:120}}><div style={{fontWeight:600,fontSize:14}}>{a.clientName}</div><div style={{fontSize:12,color:A.muted,marginTop:2}}>{a.serviceName}{a.people>1&&<span style={{marginLeft:6,background:`${A.gold}22`,color:A.gold,borderRadius:8,padding:'1px 7px',fontWeight:700}}>👥 {a.people} personas</span>}</div>{a.notes&&<div style={{fontSize:11,color:A.gold,marginTop:2,fontStyle:'italic'}}>📝 {a.notes}</div>}<div style={{fontSize:11,color:A.muted,marginTop:2}}>👤 {a.staffName}{a.source==='web'&&<span style={{color:'#9B7FD4',marginLeft:6}}>🌐 web · {a.email}</span>}{a.heardFrom&&<span style={{color:A.muted,marginLeft:6}}>📣 {heardLabel(a.heardFrom,a.heardFromOther)}</span>}{a.source==='airbnb'&&<span style={{background:'rgba(255,90,31,0.12)',color:'#FF5A1F',marginLeft:6,fontSize:10,padding:'1px 6px',borderRadius:10,fontWeight:700}}>🏠 Airbnb</span>}</div>
           {(()=>{const em=mailSent(a);const bits=[em.c&&'✉️ Confirmación enviada',em.r&&'⏰ Recordatorio enviado',a.wa?.confirm&&'💬 WhatsApp confirmación',a.wa?.remind&&'💬 WhatsApp recordatorio'].filter(Boolean);return bits.length?<div style={{marginTop:4,fontSize:10,color:A.muted}}>{bits.join(' · ')}</div>:null;})()}
           {a.depositRequired&&<div style={{marginTop:4,fontSize:11,fontWeight:700,color:a.deposito?A.teal:A.gold}}>☀️ Domingo · señal {fmt(a.deposito_monto)} {a.deposito?'cobrada':'pendiente'}{a.depositMethod?` · ${DEP_LABEL[a.depositMethod]||a.depositMethod}`:''}</div>}</div>
         <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:6}}>
@@ -1551,7 +1552,7 @@ function ApptF({item,D,save}){
 
   // recalcula nombre, precio y duración a partir de la lista de servicios
   const recompute=r=>{const sv=r.services||[];return {...r,serviceId:sv[0]?.id||'',serviceName:sv.map(x=>x.name).join(' + '),variantId:sv[0]?.variantId||null,variantName:sv[0]?.variantName||null,price:r2(sv.reduce((n,x)=>n+(+x.price||0),0)),duration:sv.reduce((n,x)=>n+(+x.duration||0),0)||60};};
-  const autoRes=r=>{if(!r.date||!r.time||!r.serviceId)return r;const svc=(D.services||[]).find(s=>s.id===+r.serviceId);if(!svc)return r;const res=autoAssignResource(svc,r.date,r.time,r.duration||svc.duration,(D.appointments||[]).filter(a=>!item||a.id!==item.id),D.resources||[]);return {...r,resourceId:res?.id||null,resourceName:res?.name||null};};
+  const autoRes=r=>{if(!r.date||!r.time||!r.serviceId)return r;const svc=(D.services||[]).find(s=>s.id===+r.serviceId);if(!svc)return r;const res=autoAssignResource(svc,r.date,r.time,r.duration||svc.duration,(D.appointments||[]).filter(a=>!item||a.id!==item.id),D.resources||[]);return {...r,resourceId:res?.id||null,resourceName:res?.name||null,segs:null};};
   const upd=(i,k,v)=>setRows(r=>r.map((x,j)=>j===i?{...x,[k]:v}:x));
   const updAuto=(i,k,v)=>setRows(r=>r.map((x,j)=>j===i?((k==='date'||k==='time')?autoRes({...x,[k]:v}):{...x,[k]:v}):x));
   const setClient=(i,v)=>setRows(r=>r.map((x,j)=>j===i?{...x,...v}:x));
@@ -1794,7 +1795,7 @@ function AdminRecursos({D,commit,setModal,ask}){
   );
 }
 function ResourceF({item,D,save}){
-  const[f,setF]=useState(item||{name:'',type:'cabina',description:'',active:true,color:'#2A7A6F'});
+  const[f,setF]=useState(item||{name:'',type:'cabina',description:'',active:true,color:'#2A7A6F',capacity:1});
   const F=k=>e=>setF(p=>({...p,[k]:e.target.value}));
   const s=()=>{if(!f.name)return;const arr=item?(D.resources||[]).map(x=>x.id===item.id?{...f,id:item.id}:x):[...(D.resources||[]),{...f,id:nid(D.resources||[])}];save('resources',arr);};
   const COLORS=['#2A7A6F','#C9A96E','#C4622D','#9B7FD4','#5B9BD4','#E07B54','#6BAA75'];
@@ -1802,6 +1803,7 @@ function ResourceF({item,D,save}){
     <AFld label="Nombre" ch={<input style={inp} value={f.name} onChange={F('name')} placeholder="Ej. Cabina VIP"/>}/>
     <AFld label="Tipo" ch={<select style={inp} value={f.type} onChange={F('type')}>{[['cabina','Cabina'],['silla','Silla'],['zona','Zona'],['otro','Otro']].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>}/>
     <AFld label="Descripción" ch={<input style={inp} value={f.description} onChange={F('description')} placeholder="Uso o características"/>}/>
+    <AFld label="👥 Personas que caben a la vez (pareja / grupo)" ch={<div><input style={inp} type="number" min="1" max="12" value={f.capacity||1} onChange={e=>setF(p=>({...p,capacity:Math.max(1,Math.min(12,parseInt(e.target.value)||1))}))}/><div style={{fontSize:11,color:A.muted,marginTop:4,lineHeight:1.5}}>Una reserva ocupa el espacio entero: dos desconocidos nunca coinciden. Pon 1 si solo puede entrar una persona; 2 o más si una pareja o grupo puede compartirlo (ej. hammam).</div></div>}/>
     <AFld label="Color identificador" ch={<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{COLORS.map(c=><button key={c} onClick={()=>setF(p=>({...p,color:c}))} style={{width:28,height:28,borderRadius:'50%',background:c,border:`3px solid ${f.color===c?A.text:'transparent'}`,cursor:'pointer'}}/> )}</div>}/>
     <ABtn ch={<><Check size={13}/>Guardar</>} onClick={s} sx={{width:'100%',justifyContent:'center'}}/>
   </div>);
@@ -4221,7 +4223,7 @@ function XmasLights(){
     {Array.from({length:40}).map((_,i)=><span key={i} style={{display:'block',width:7,height:10,marginTop:2,borderRadius:'50% 50% 55% 55%',background:cols[i%4],boxShadow:`0 3px 8px ${cols[i%4]}`,animation:`scTwinkle ${1.6+(i%5)*0.35}s ease-in-out ${(i%7)*0.2}s infinite`}}/>)}
   </div>);
 }
-function WebApp({D, commit, onAdminClick}) {
+function WebApp({D, commit, reload, onAdminClick}) {
   const screenW = useWindowSize();
   const isMobile = screenW < 768;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -4449,7 +4451,7 @@ function WebApp({D, commit, onAdminClick}) {
       {showCart&&<CartDrawer isMobile={isMobile} cart={cart} cartTotal={cartTotal} updCart={updCart} onClose={()=>setShowCart(false)} onCheckout={()=>{setShowCart(false);setCheckout(true);}} onNav={()=>{setShowCart(false);setNav('productos');}}/>}
 
       {/* MODALES */}
-      {booking&&<BookingModal D={D} commit={commit} onClose={()=>setBooking(null)} initialSelSvcs={booking.preselected||[]} initialStep={booking.startStep||1}/>}
+      {booking&&<BookingModal D={D} commit={commit} reload={reload} onClose={()=>setBooking(null)} initialSelSvcs={booking.preselected||[]} initialStep={booking.startStep||1}/>}
       {giftCardOpen&&<GiftCardPurchaseModal D={D} commit={commit} isMobile={isMobile} onClose={()=>setGiftCardOpen(false)}/>}
       {checkout&&<CheckoutModal cart={cart} D={D} commit={commit} onClose={()=>setCheckout(false)} onDone={()=>setCart([])}/>}
 
@@ -4538,7 +4540,7 @@ function CartDrawer({cart,cartTotal,updCart,onClose,onCheckout,onNav,isMobile}){
   );
 }
 
-function BookingModal({D,commit,onClose,initialSelSvcs=[],initialStep=1}){
+function BookingModal({D,commit,reload,onClose,initialSelSvcs=[],initialStep=1}){
   const svcActive=(D.services||[]).filter(s=>s.active!==false);
   // Step 1=servicios, 2=fecha, 3=hora+staff, 4=datos, 5=confirmado
   const [step,setStep]=useState(initialStep);
@@ -4554,6 +4556,8 @@ function BookingModal({D,commit,onClose,initialSelSvcs=[],initialStep=1}){
   const [heardOther,setHeardOther]=useState('');
   const [saving,setSaving]=useState(false);
   const [depMethod,setDepMethod]=useState('bizum'); // señal de domingos: enlace | bizum | transferencia
+  const [party,setParty]=useState(1);          // personas que vienen juntas
+  const [companions,setCompanions]=useState(''); // nombres de quienes acompañan (opcional)
 
   const [svcVariants,setSvcVariants]=useState({});
   const getEffectivePrice=sv=>{if(!(sv.variants||[]).length)return sv.price;const vid=svcVariants[sv.id];const vr=(sv.variants||[]).find(v=>v.id===vid)||(sv.variants||[])[0];return vr?.price??sv.price;};
@@ -4575,11 +4579,24 @@ const staff=(D.staff||[]).filter(s=>{
   // si cambia el día y la terapeuta elegida no trabaja ese día, vuelve a "Sin preferencia"
   const effStaffId=staffId&&staffForDate.some(s=>s.id===+staffId)?staffId:'';
   const slotsFor=sid=>freeSlots(date,sid,totalDur,D.appointments||[],D.blocks||[],D.staff||[]);
+  // Personas que pueden venir juntas a estos servicios (según espacios y terapeutas)
+  const svcItems=selSvcs.map(sv=>({svc:sv,duration:sv.duration}));
+  const pMax=selSvcs.length?partyMax(svcItems,D.resources||[],Math.max(1,staff.length),8):1;
+  const P=Math.max(1,Math.min(party,pMax));
+  const totalAll=Math.round(totalPrice*P*100)/100;
+  const depositAmount=Math.round(totalAll*50)/100; // 50% del importe
+  const prefStaff=P===1?effStaffId:'';
+  // Horas libres de cada terapeuta (turno, bloqueos y citas) → luego se cruzan con los espacios libres
+  const calcStaffSlots=()=>{
+    const m={};
+    if(!(D.staff||[]).some(x=>x.active)){m[0]=new Set(slotsFor(''));return m;}
+    (prefStaff?staff.filter(x=>x.id===+prefStaff):staffForDate).forEach(st=>{m[st.id]=new Set(slotsFor(st.id));});
+    return m;
+  };
   // "Sin preferencia": hay hueco si CUALQUIER terapeuta que trabaja ese día y hace esos servicios está libre
-  const slots=!date?[]:(effStaffId?slotsFor(effStaffId):((D.staff||[]).filter(x=>x.active).length===0?slotsFor(''):(staffForDate.length===0?[]:ALL_SLOTS.filter(sl=>staffForDate.some(st=>slotsFor(st.id).includes(sl))))));
-  const chosenStaff=staff.find(s=>s.id===+effStaffId);
+  const slots=!date||!selSvcs.length?[]:availableSlots({date,P,items:svcItems,resources:D.resources||[],services:D.services||[],appointments:D.appointments||[],staffSlots:calcStaffSlots(),slotList:ALL_SLOTS,preferredStaffId:prefStaff});
+  const chosenStaff=P===1?staff.find(s=>s.id===+effStaffId):null;
   const isSun=isSundayDate(date);
-  const depositAmount=Math.round(totalPrice*50)/100; // 50% del importe
 
   const toggleSvc=sv=>{
     setSelSvcs(prev=>{
@@ -4590,61 +4607,56 @@ const staff=(D.staff||[]).filter(s=>{
     setTime(''); // reset hora al cambiar servicios
   };
 
-  const confirm=()=>{
+  const confirm=async()=>{
+    if(saving)return;
     if(!name.trim()||!email.trim()||!phone.trim()){alert('Completa nombre, email y teléfono.');return;}
     if(phone.replace(/\D/g,'').length<8){alert('Revisa el teléfono: parece incompleto.');return;}
     if(!heard){alert('Cuéntanos de dónde nos conociste (un toque es suficiente).');return;}
     setSaving(true);
-    // Buscar si ya existe clienta con ese email o teléfono
-    const existing=(D.clients||[]).find(c=>
-      (c.email?.toLowerCase()===email.trim().toLowerCase()) ||
-      (phoneKey(c.phone)&&phoneKey(c.phone)===phoneKey(phone))
-    );
-    let clientId=existing?.id||null;
-    let updatedClients=D.clients||[];
-    if(existing){
-      // Actualizar datos si ya existe
-      updatedClients=updatedClients.map(c=>c.id===existing.id?{...c,phone:phone.trim()||c.phone,name:name.trim()||c.name,heardFrom:c.heardFrom||heard,heardFromOther:c.heardFrom?(c.heardFromOther||''):(heard==='otro'?heardOther.trim():'')}:c);
-    } else {
-      // Crear nueva clienta
-      const newClient={
-        id:nid(D.clients||[]),
-        name:name.trim(),
-        email:email.trim(),
-        phone:phone.trim(),
-        visits:0,
-        totalSpent:0,
-        notes:notes.trim()||'',
-        lastVisit:'',
-        createdAt:tod(),
-        documents:[],
-        source:'web',
-        heardFrom:heard,heardFromOther:heard==='otro'?heardOther.trim():'',
-      };
-      clientId=newClient.id;
-      updatedClients=[...updatedClients,newClient];
-    }
+    // Volvemos a calcular con los datos más recientes: terapeuta + espacio libres justo ahora
+    const [th,tm]=time.split(':').map(Number);
+    const sMap=calcStaffSlots();
+    const staffIds=Object.keys(sMap).map(Number).filter(id=>sMap[id].has(time));
+    const plan=planParty({start:th*60+tm,P,items:svcItems,resources:D.resources||[],occ:dayOccupancy(date,D.appointments||[],D.services||[],D.resources||[]),staffIds,preferredStaffId:prefStaff});
+    const busyMsg='Lo sentimos, ese horario se acaba de ocupar. Elige otra hora, por favor.';
+    if(!plan){alert(busyMsg);setSaving(false);setTime('');setStep(3);reload&&reload();return;}
     const servicesArr=selSvcs.map(sv=>({id:sv.id,name:sv.name,duration:sv.duration,price:getEffectivePrice(sv)}));
-    const pickedStaff=chosenStaff||staffForDate.find(st=>slotsFor(st.id).includes(time))||staffForDate[0]||staff[0];
-    const newAppt={
-      id:nid(D.appointments||[]),
-      clientId,clientName:name.trim(),
+    const groupNote=P>1?`👥 Reserva para ${P} personas${companions.trim()?` (${companions.trim()})`:''}.`:'';
+    const sessions=buildSessions({plan,base:{unitPrice:totalPrice,servicesArr,common:{
       serviceId:selSvcs[0]?.id||null,
       serviceName:selSvcs.map(sv=>sv.name).join(' + '),
-      services:servicesArr,
-      staffId:pickedStaff?.id||1,
-      staffName:pickedStaff?.name||'',
-      date,time,duration:totalDur,price:totalPrice,
-      status:'pending',notes:notes.trim(),
-      // Domingos: cita previa con paga y señal del 50% (se descuenta del precio al venir)
-      depositRequired:isSun,depositMethod:isSun?depMethod:'',deposito:false,deposito_monto:isSun?depositAmount:0,
+      date,time,duration:totalDur,status:'pending',
+      notes:[groupNote,notes.trim()].filter(Boolean).join(' '),
+      depositRequired:isSun,depositMethod:isSun?depMethod:'',deposito:false,
       email:email.trim(),phone:phone.trim(),
       heardFrom:heard,heardFromOther:heard==='otro'?heardOther.trim():'',
       createdAt:new Date().toISOString(),source:'web',
-    };
-    Promise.resolve(commit({...D,clients:updatedClients,appointments:[...(D.appointments||[]),newAppt]})).then(()=>notifyFn({action:'confirm',apptId:newAppt.id})).catch(()=>{});
-    setSaving(false);
-    setStep(5);
+    }}}).map(se=>({...se,staffName:((D.staff||[]).find(x=>x.id===se.staffId)||{}).name||'',deposito_monto:isSun?Math.round(se.price*50)/100:0}));
+    const clientInfo={name:name.trim(),email:email.trim(),phone:phone.trim(),notes:notes.trim(),heardFrom:heard,heardFromOther:heard==='otro'?heardOther.trim():''};
+    // Guardado atómico en el servidor: si otra persona ocupó el hueco un segundo antes, lo rechaza
+    let res=null,fnMissing=false;
+    try{
+      const {data,error}=await supabase.rpc('web_book',{p:{client:clientInfo,appointments:sessions}});
+      if(error){fnMissing=error.code==='PGRST202'||error.code==='42883'||/404/.test(String(error.message));throw error;}
+      res=data;
+    }catch(e){res={ok:false,error:String(e?.message||e)};}
+    if(res?.ok){
+      setSaving(false);setStep(5);
+      reload&&reload();
+      notifyFn({action:'confirm',apptId:res.ids[0]});
+      return;
+    }
+    if(res?.conflict){alert(busyMsg);setSaving(false);setTime('');setStep(3);reload&&reload();return;}
+    if(!fnMissing){alert('No hemos podido guardar la reserva. Revisa tu conexión e inténtalo de nuevo.');setSaving(false);return;}
+    // Respaldo (solo si la función del servidor no existe): método anterior
+    const existing=(D.clients||[]).find(c=>(c.email?.toLowerCase()===email.trim().toLowerCase())||(phoneKey(c.phone)&&phoneKey(c.phone)===phoneKey(phone)));
+    let clientId=existing?.id||null,updatedClients=D.clients||[];
+    if(existing){updatedClients=updatedClients.map(c=>c.id===existing.id?{...c,phone:phone.trim()||c.phone,name:name.trim()||c.name,heardFrom:c.heardFrom||heard,heardFromOther:c.heardFrom?(c.heardFromOther||''):(heard==='otro'?heardOther.trim():'')}:c);}
+    else{const nc={id:nid(D.clients||[]),name:name.trim(),email:email.trim(),phone:phone.trim(),visits:0,totalSpent:0,notes:notes.trim()||'',lastVisit:'',createdAt:tod(),documents:[],source:'web',heardFrom:heard,heardFromOther:heard==='otro'?heardOther.trim():''};clientId=nc.id;updatedClients=[...updatedClients,nc];}
+    let nextId=nid(D.appointments||[]);
+    const legacy=sessions.map(se=>({...se,id:nextId++,clientId,clientName:name.trim()}));
+    Promise.resolve(commit({...D,clients:updatedClients,appointments:[...(D.appointments||[]),...legacy]})).then(()=>notifyFn({action:'confirm',apptId:legacy[0].id})).catch(()=>{});
+    setSaving(false);setStep(5);
   };
 
   const G=WEB.gold;
@@ -4659,7 +4671,7 @@ const staff=(D.staff||[]).filter(s=>{
             <div style={{fontSize:18,fontFamily:"'Playfair Display',serif",fontWeight:700,color:WEB.dark,marginTop:3}}>
               {selSvcs.length===0?'Elige tus tratamientos':selSvcs.length===1?selSvcs[0].name:`${selSvcs.length} tratamientos`}
             </div>
-            {selSvcs.length>0&&<div style={{fontSize:13,color:WEB.muted,marginTop:2}}>{totalDur}min · {fmt(totalPrice)}</div>}
+            {selSvcs.length>0&&<div style={{fontSize:13,color:WEB.muted,marginTop:2}}>{totalDur}min · {P>1?`${P} personas · `:''}{fmt(totalAll)}</div>}
           </div>
           <button onClick={onClose} style={{background:WEB.light,border:'none',borderRadius:10,padding:8,cursor:'pointer',color:WEB.muted}}><X size={16}/></button>
         </div>
@@ -4724,7 +4736,18 @@ const staff=(D.staff||[]).filter(s=>{
               <div style={{background:`${G}10`,border:`1px solid ${G}25`,borderRadius:12,padding:'12px 14px',marginBottom:14}}>
                 {selSvcs.map(sv=><div key={sv.id} style={{display:'flex',justifyContent:'space-between',fontSize:12,color:WEB.muted,marginBottom:3}}><span>{sv.name}</span><span>{fmt(sv.price)}</span></div>)}
                 <div style={{display:'flex',justifyContent:'space-between',fontSize:14,fontWeight:700,color:G,borderTop:`1px solid ${G}25`,paddingTop:8,marginTop:6}}>
-                  <span>{totalDur}min en total</span><span>{fmt(totalPrice)}</span>
+                  <span>{totalDur}min en total{P>1?` · ${P} personas`:''}</span><span>{fmt(totalAll)}</span>
+                </div>
+              </div>
+            )}
+            {selSvcs.length>0&&pMax>1&&(
+              <div style={{background:WEB.light,borderRadius:12,padding:'12px 14px',marginBottom:14}}>
+                <div style={{fontSize:13,fontWeight:600,color:WEB.text,marginBottom:2}}>👥 ¿Cuántas personas venís?</div>
+                <div style={{fontSize:11,color:WEB.muted,marginBottom:10,lineHeight:1.5}}>Para venir en pareja o en grupo reservamos todo a la misma hora. Hasta {pMax} personas con {selSvcs.length>1?'esta combinación':'este servicio'}.</div>
+                <div style={{display:'flex',alignItems:'center',gap:14}}>
+                  <button type="button" aria-label="Menos personas" onClick={()=>{setParty(Math.max(1,P-1));setTime('');}} disabled={P<=1} style={{width:36,height:36,borderRadius:'50%',border:`2px solid ${G}`,background:WEB.sf,color:G,fontSize:20,fontWeight:700,cursor:P<=1?'not-allowed':'pointer',opacity:P<=1?.4:1,fontFamily:'inherit',lineHeight:1}}>−</button>
+                  <div data-testid="party-count" style={{fontSize:18,fontWeight:700,color:WEB.dark,minWidth:90,textAlign:'center'}}>{P} {P===1?'persona':'personas'}</div>
+                  <button type="button" aria-label="Más personas" onClick={()=>{setParty(Math.min(pMax,P+1));setTime('');}} disabled={P>=pMax} style={{width:36,height:36,borderRadius:'50%',border:`2px solid ${G}`,background:WEB.sf,color:G,fontSize:20,fontWeight:700,cursor:P>=pMax?'not-allowed':'pointer',opacity:P>=pMax?.4:1,fontFamily:'inherit',lineHeight:1}}>+</button>
                 </div>
               </div>
             )}
@@ -4746,11 +4769,12 @@ const staff=(D.staff||[]).filter(s=>{
           {/* STEP 3 — Hora + Terapeuta */}
           {step===3&&<div>
             <button onClick={()=>setStep(2)} style={{background:'none',border:'none',cursor:'pointer',color:WEB.muted,fontSize:13,display:'flex',alignItems:'center',gap:4,marginBottom:14,padding:0}}><ChevronLeft size={14}/>{new Date(date+'T12:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}</button>
-            <div style={{fontSize:13,fontWeight:600,color:WEB.text,marginBottom:8}}>Terapeuta (opcional)</div>
-            <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:18}}>
+            {P>1&&<div style={{marginBottom:16,padding:'10px 13px',background:`${G}10`,border:`1px solid ${G}30`,borderRadius:10,fontSize:12,color:WEB.text,lineHeight:1.6}}>👥 Reserva para <strong>{P} personas</strong>: os asignamos terapeuta y espacio a la misma hora.</div>}
+            {P===1&&<div style={{fontSize:13,fontWeight:600,color:WEB.text,marginBottom:8}}>Terapeuta (opcional)</div>}
+            {P===1&&<div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:18}}>
               <button onClick={()=>{setStaffId('');setTime('');}} style={{padding:'7px 13px',border:`2px solid ${!effStaffId?G:WEB.bd}`,borderRadius:20,background:!effStaffId?`${G}15`:WEB.sf,color:!effStaffId?G:WEB.muted,fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}>Sin preferencia</button>
               {staffForDate.map(s=><button key={s.id} onClick={()=>{setStaffId(String(s.id));setTime('');}} style={{padding:'7px 13px',border:`2px solid ${effStaffId==s.id?G:WEB.bd}`,borderRadius:20,background:effStaffId==s.id?`${G}15`:WEB.sf,color:effStaffId==s.id?G:WEB.muted,fontSize:12,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}>{s.name}</button>)}
-            </div>
+            </div>}
             <div style={{fontSize:13,fontWeight:600,color:WEB.text,marginBottom:10}}>Horas disponibles · {totalDur}min</div>
             {isSun&&<div style={{marginBottom:12,padding:'9px 12px',background:`${G}12`,border:`1px solid ${G}40`,borderRadius:10,fontSize:12,color:WEB.text}}>☀️ Domingo: cita previa con paga y señal del 50%.</div>}
             {slots.length===0
@@ -4765,8 +4789,8 @@ const staff=(D.staff||[]).filter(s=>{
             <div style={{background:WEB.light,borderRadius:12,padding:'12px 16px',marginBottom:18}}>
               {selSvcs.map(sv=><div key={sv.id} style={{display:'flex',justifyContent:'space-between',fontSize:12,color:WEB.muted,marginBottom:3}}><span>{sv.name}</span><span>{fmt(sv.price)}</span></div>)}
               <div style={{display:'flex',justifyContent:'space-between',fontSize:14,fontWeight:700,color:G,borderTop:`1px solid ${G}25`,paddingTop:7,marginTop:6}}>
-                <span>{date} · {time}{chosenStaff?` · ${chosenStaff.name}`:''}</span>
-                <span>{fmt(totalPrice)}</span>
+                <span>{date} · {time}{P>1?` · ${P} personas`:''}{chosenStaff?` · ${chosenStaff.name}`:''}</span>
+                <span>{fmt(totalAll)}</span>
               </div>
             </div>
             {[['NOMBRE *',name,setName,'Tu nombre y apellidos','text'],['EMAIL *',email,setEmail,'tu@email.com','email'],['TELÉFONO *',phone,setPhone,'+34 6XX XXX XXX','tel']].map(([lbl,val,fn,ph,type])=>(
@@ -4775,6 +4799,10 @@ const staff=(D.staff||[]).filter(s=>{
                 {type==='tel'?<PhoneField value={val} onChange={fn} inputStyle={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/>:<input type={type} value={val} onChange={e=>fn(e.target.value)} placeholder={ph} style={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/>}
               </div>
             ))}
+            {P>1&&<div style={{marginBottom:11}}>
+              <label style={{fontSize:11,color:WEB.muted,display:'block',marginBottom:4,fontWeight:600}}>NOMBRES DE QUIENES VENÍS CONTIGO (OPCIONAL)</label>
+              <input value={companions} onChange={e=>setCompanions(e.target.value)} placeholder="Ej. Laura y Aya" style={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none'}}/>
+            </div>}
             <div style={{marginBottom:18}}>
               <label style={{fontSize:11,color:WEB.muted,display:'block',marginBottom:4,fontWeight:600}}>NOTAS / ALERGIAS</label>
               <textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} style={{width:'100%',padding:'11px 13px',border:`1px solid ${WEB.bd}`,borderRadius:10,fontSize:14,fontFamily:'inherit',outline:'none',resize:'none'}}/>
@@ -4810,6 +4838,7 @@ const staff=(D.staff||[]).filter(s=>{
             <div style={{fontFamily:"'Playfair Display',serif",fontSize:24,color:WEB.dark,marginBottom:10}}>{isSun?'¡Reserva recibida!':'¡Reserva confirmada!'}</div>
             <div style={{background:WEB.light,borderRadius:12,padding:'12px 16px',marginBottom:16,textAlign:'left'}}>
               {selSvcs.map(sv=><div key={sv.id} style={{fontSize:13,color:WEB.muted,marginBottom:3}}>· {sv.name}</div>)}
+              {P>1&&<div style={{fontSize:13,color:WEB.muted,marginBottom:3}}>👥 {P} personas</div>}
               <div style={{fontSize:13,fontWeight:600,color:WEB.text,marginTop:6}}>{new Date(date+'T12:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})} a las {time}</div>
             </div>
             {isSun&&<div style={{background:`${G}10`,border:`1px solid ${G}40`,borderRadius:12,padding:'14px 16px',marginBottom:16,textAlign:'left'}}>
@@ -4873,11 +4902,36 @@ function CheckoutModal({cart,D,commit,onClose,onDone}){
 // ═══════════════════════════════════════════════════════════════════════════════
 
 
+// Une las citas/clientas que entraron en el servidor (reservas web) y este panel aún no conoce
+function mergeNewFromServer(mine,srv,known){
+  const extraA=(srv.appointments||[]).filter(a=>!known.a.has(a.id));
+  if(!extraA.length)return mine;
+  const same=a=>{const m=(mine.appointments||[]).find(x=>x.id===a.id);return !!m&&m.createdAt===a.createdAt&&m.clientName===a.clientName;};
+  const toAdd=extraA.filter(a=>!same(a));
+  if(!toAdd.length)return mine;
+  const appts=[...(mine.appointments||[])],clients=[...(mine.clients||[])],cmap={};
+  for(const c of (srv.clients||[]).filter(c=>!known.c.has(c.id))){
+    const sameC=clients.find(x=>x.id===c.id&&(x.email||'')===(c.email||''));
+    if(sameC){cmap[c.id]=c.id;continue;}
+    const byMail=c.email&&clients.find(x=>(x.email||'').toLowerCase()===c.email.toLowerCase());
+    if(byMail){cmap[c.id]=byMail.id;continue;}
+    const id=clients.some(x=>x.id===c.id)?nid(clients):c.id;
+    cmap[c.id]=id;clients.push({...c,id});
+  }
+  for(const a of toAdd){
+    const id=appts.some(x=>x.id===a.id)?nid(appts):a.id;
+    appts.push({...a,id,clientId:cmap[a.clientId]??a.clientId});
+  }
+  return {...mine,appointments:appts,clients};
+}
+
 // ─── Acceso rápido al panel ───────────────────────────────────────────────────
 export default function App(){
   const[D,setD]=useState(null);
   const[view,setView]=useState('web');
   const lastSave=useRef(0);
+  const known=useRef({a:new Set(),c:new Set()}); // ids que este dispositivo ya conoce
+  const remember=d=>{known.current={a:new Set((d.appointments||[]).map(x=>x.id)),c:new Set((d.clients||[]).map(x=>x.id))};};
   const load=useCallback(async()=>{
     if(Date.now()-lastSave.current<4000)return;
     await migrateFromLocalStorage();
@@ -4899,19 +4953,29 @@ export default function App(){
       return;
     }
     if(saved){
-      setD(saved);
+      setD(saved);remember(saved);
       // Actualizar backup local con datos frescos de Supabase
       try { localStorage.setItem('sc:backup', JSON.stringify({data:saved, ts:Date.now()})); } catch(e){}
     } else {
       // saved===null → fila no existe → primera vez real
       await dbWrite(SEED);
-      setD(SEED);
+      setD(SEED);remember(SEED);
     }
   },[]);
+  // Recarga inmediata (sin esperar los 6 s del ciclo normal)
+  const reload=useCallback(async()=>{lastSave.current=0;await load();},[load]);
   const commit=useCallback(async(newD)=>{
     lastSave.current=Date.now();
     setD(newD);
-    return dbWrite(newD);
+    let out=newD;
+    try{
+      // Si desde la web entró una reserva nueva mientras tanto, se conserva (no se pisa)
+      const srv=await dbRead();
+      if(srv&&srv!=='CONNECTION_ERROR')out=mergeNewFromServer(newD,srv,known.current);
+    }catch(e){}
+    if(out!==newD)setD(out);
+    remember(out);
+    return dbWrite(out);
   },[]);
   useEffect(()=>{load();},[]);
   useEffect(()=>{const id=setInterval(load,6000);return()=>clearInterval(id);},[load]);
@@ -4923,8 +4987,8 @@ export default function App(){
   return(
     <>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Nunito:wght@300;400;500;600&display=swap');*{box-sizing:border-box;margin:0;padding:0}html,body{max-width:100vw;overflow-x:hidden}select option{background:#1D1D1D}::-webkit-scrollbar{width:3px}::-webkit-scrollbar-thumb{background:rgba(201,169,110,0.3);border-radius:2px}@media(max-width:767px){input,select,textarea{font-size:16px!important}}`}</style>
-      {view==='web'&&<WebApp D={D} commit={commit} onAdminClick={()=>setView('login')}/>}
-      {view==='login'&&<><WebApp D={D} commit={commit} onAdminClick={()=>{}}/><LoginScreen onLogin={()=>setView('admin')} onCancel={()=>setView('web')}/></>}
+      {view==='web'&&<WebApp D={D} commit={commit} reload={reload} onAdminClick={()=>setView('login')}/>}
+      {view==='login'&&<><WebApp D={D} commit={commit} reload={reload} onAdminClick={()=>{}}/><LoginScreen onLogin={()=>setView('admin')} onCancel={()=>setView('web')}/></>}
       {view==='admin'&&<AdminApp D={D} commit={commit} onExit={()=>setView('web')}/>}
     </>
   );
