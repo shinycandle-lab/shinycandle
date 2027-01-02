@@ -631,7 +631,7 @@ function AdminApp({D, commit, onExit}) {
             </button>);
           })}
         </nav>
-        <button onClick={onExit} style={{margin:'10px 12px 14px',display:'flex',alignItems:'center',gap:8,padding:'9px 14px',border:`1px solid ${ADM.bd}`,borderRadius:10,background:'transparent',color:ADM.muted,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}><LogOut size={13}/>Volver a la web</button>
+        <button onClick={onExit} style={{margin:'10px 12px 14px',display:'flex',alignItems:'center',gap:8,padding:'9px 14px',border:`1px solid ${ADM.bd}`,borderRadius:10,background:'transparent',color:ADM.muted,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}><LogOut size={13}/>{PANEL_MODE?'Cerrar sesión':'Volver a la web'}</button>
       </aside>
       <div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden'}}>
         <header style={{padding:'13px 24px',borderBottom:`1px solid ${ADM.bd}`,background:ADM.sf,display:'flex',alignItems:'center',justifyContent:'space-between',position:'sticky',top:0,zIndex:10}}>
@@ -1726,6 +1726,22 @@ function TxF({item,D,save}){const[f,setF]=useState(item||{date:tod(),type:'incom
 // ═══════════════════════════════════════════════════════════════════════════════
 // PANTALLA LOGIN ADMIN
 // ═══════════════════════════════════════════════════════════════════════════════
+// Botón para instalar el panel como app (solo sale si el navegador lo permite y aún no está instalado)
+function InstallPanelButton(){
+  const [ev,setEv]=useState(()=>window.__panelInstall||null);
+  useEffect(()=>{
+    const on=()=>setEv(window.__panelInstall||null);
+    const off=()=>{window.__panelInstall=null;setEv(null);};
+    on();
+    window.addEventListener('panel-install',on);
+    window.addEventListener('appinstalled',off);
+    return()=>{window.removeEventListener('panel-install',on);window.removeEventListener('appinstalled',off);};
+  },[]);
+  if(!ev)return null;
+  const install=async()=>{ev.prompt();await ev.userChoice;window.__panelInstall=null;setEv(null);};
+  return <button onClick={install} style={{width:'100%',background:'transparent',border:`1px solid ${ADM.gold}`,borderRadius:12,padding:'11px',color:ADM.gold,fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:"'Nunito',sans-serif",marginTop:6}}>Instalar en este dispositivo</button>;
+}
+
 function LoginScreen({onLogin, onCancel}) {
   const [pass, setPass] = useState('');
   const [err, setErr] = useState(false);
@@ -1739,7 +1755,7 @@ function LoginScreen({onLogin, onCancel}) {
         <input type="password" value={pass} onChange={e=>setPass(e.target.value)} onKeyDown={e=>e.key==='Enter'&&try_()} placeholder="Contraseña" autoFocus style={{width:'100%',padding:'12px 14px',background:ADM.sf2,border:`2px solid ${err?ADM.terra:pass?ADM.gold:ADM.bd}`,borderRadius:12,color:ADM.text,fontSize:15,fontFamily:"'Nunito',sans-serif",outline:'none',textAlign:'center',letterSpacing:3,marginBottom:10,transition:'border-color .2s'}}/>
         {err&&<div style={{fontSize:12,color:ADM.terra,marginBottom:10}}>Contraseña incorrecta</div>}
         <button onClick={try_} style={{width:'100%',background:ADM.gold,color:'#0A0A0A',border:'none',borderRadius:12,padding:'12px',fontSize:14,fontWeight:700,cursor:'pointer',fontFamily:'inherit',marginBottom:10}}>Entrar</button>
-        <button onClick={onCancel} style={{background:'none',border:'none',color:ADM.muted,fontSize:13,cursor:'pointer',fontFamily:'inherit'}}>Cancelar</button>
+        {onCancel?<button onClick={onCancel} style={{background:'none',border:'none',color:ADM.muted,fontSize:13,cursor:'pointer',fontFamily:'inherit'}}>Cancelar</button>:<InstallPanelButton/>}
       </div>
     </div>
   );
@@ -4934,9 +4950,11 @@ function mergeNewFromServer(mine,srv,known){
 }
 
 // ─── Acceso rápido al panel ───────────────────────────────────────────────────
+// /panel abre directamente el panel (sin la web detrás); es la dirección que se instala como app
+const PANEL_MODE=/^\/panel(\/|$)/.test(window.location.pathname);
 export default function App(){
   const[D,setD]=useState(null);
-  const[view,setView]=useState('web');
+  const[view,setView]=useState(PANEL_MODE?'login':'web');
   const lastSave=useRef(0);
   const known=useRef({a:new Set(),c:new Set()}); // ids que este dispositivo ya conoce
   const remember=d=>{known.current={a:new Set((d.appointments||[]).map(x=>x.id)),c:new Set((d.clients||[]).map(x=>x.id))};};
@@ -4996,8 +5014,9 @@ export default function App(){
     <>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Nunito:wght@300;400;500;600&display=swap');*{box-sizing:border-box;margin:0;padding:0}html,body{max-width:100vw;overflow-x:hidden}select option{background:#1D1D1D}::-webkit-scrollbar{width:3px}::-webkit-scrollbar-thumb{background:rgba(201,169,110,0.3);border-radius:2px}@media(max-width:767px){input,select,textarea{font-size:16px!important}}`}</style>
       {view==='web'&&<WebApp D={D} commit={commit} reload={reload} onAdminClick={()=>setView('login')}/>}
-      {view==='login'&&<><WebApp D={D} commit={commit} reload={reload} onAdminClick={()=>{}}/><LoginScreen onLogin={()=>setView('admin')} onCancel={()=>setView('web')}/></>}
-      {view==='admin'&&<AdminApp D={D} commit={commit} onExit={()=>setView('web')}/>}
+      {view==='login'&&PANEL_MODE&&<LoginScreen onLogin={()=>setView('admin')}/>}
+      {view==='login'&&!PANEL_MODE&&<><WebApp D={D} commit={commit} reload={reload} onAdminClick={()=>{}}/><LoginScreen onLogin={()=>setView('admin')} onCancel={()=>setView('web')}/></>}
+      {view==='admin'&&<AdminApp D={D} commit={commit} onExit={()=>setView(PANEL_MODE?'login':'web')}/>}
     </>
   );
 }

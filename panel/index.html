@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="robots" content="noindex, nofollow"/>
+    <meta name="theme-color" content="#0B0B0B"/>
+    <title>ShinyCandle Panel</title>
+    <link rel="icon" type="image/png" href="/panel-app/icon-192.png"/>
+    <link rel="apple-touch-icon" href="/panel-app/apple-touch-icon.png"/>
+    <link rel="manifest" href="/panel-app/manifest.webmanifest"/>
+    <script>
+      // El navegador avisa muy pronto de que la app se puede instalar: se guarda para el botón "Instalar"
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__panelInstall = e;
+        window.dispatchEvent(new Event('panel-install'));
+      });
+    </script>
+  </head>
+  <body style="margin:0;background:#0B0B0B">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
